@@ -98,7 +98,7 @@ class Updates:
         try:
             signed=u.validate_manifest((d/u.MANIFEST).read_bytes(),(d/u.SIGNATURE).read_bytes(),u.current_version(),expected=m['version'])
             u.verify_file(d/signed['asset'],signed)
-            subprocess.Popen([str(d/'SECUpdateHelper.exe'),str(os.getpid()),str(Path(sys.executable).resolve().parent)],cwd=str(d),close_fds=True)
+            subprocess.Popen([str(d/'SECUpdateHelper.exe'),str(os.getpid()),str(Path(sys.executable).resolve().parent)],cwd=str(d),close_fds=True,env={**os.environ,'PYINSTALLER_RESET_ENVIRONMENT':'1'})
         except Exception:
             shutil.rmtree(d,ignore_errors=True)
 
