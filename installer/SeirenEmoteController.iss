@@ -1,5 +1,7 @@
 #define MyAppName "Seiren Emote Controller"
-#define MyAppVersion "1.1.0"
+#ifndef MyAppVersion
+  #error MyAppVersion must be supplied by build_windows.ps1
+#endif
 #define MyAppExeName "SeirenEmoteController.exe"
 [Setup]
 AppId={{D2183FF9-7433-495F-A0C5-2A7E84268E7B}
@@ -13,7 +15,9 @@ OutputDir=..\release
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=no
+AppMutex=Local\SEC-Application-D2183FF9
+SetupMutex=Local\SEC-Setup-D2183FF9
 RestartApplications=no
 ArchitecturesInstallIn64BitMode=x64compatible
 AppPublisher=Seiren Emote Controller community

@@ -80,6 +80,9 @@ class Updates:
         if self.manual:self.offer()
 
     def offer(self):
+        support=getattr(self.app,'_support_process',None)
+        if support is not None and support.poll() is None:
+            messagebox.showwarning('SEC Updates','Close the support report before installing.',parent=self.app.root);return
         if self.ready and messagebox.askyesno('SEC Updates','Verified update ready. Exit SEC and install now?',parent=self.app.root):
             self.app.exit(install_update=True)
 
@@ -95,7 +98,7 @@ class Updates:
         try:
             signed=u.validate_manifest((d/u.MANIFEST).read_bytes(),(d/u.SIGNATURE).read_bytes(),u.current_version(),expected=m['version'])
             u.verify_file(d/signed['asset'],signed)
-            subprocess.Popen([str(d/'SECUpdateHelper.exe'),str(os.getpid())],cwd=str(d),close_fds=True)
+            subprocess.Popen([str(d/'SECUpdateHelper.exe'),str(os.getpid()),str(Path(sys.executable).resolve().parent)],cwd=str(d),close_fds=True)
         except Exception:
             shutil.rmtree(d,ignore_errors=True)
 

@@ -56,7 +56,7 @@ jobs:
           retention-days: 30
 
   release:
-    name: Publish official release
+    name: Prepare draft release
     needs: build
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -89,27 +89,13 @@ jobs:
           NOTES="RELEASE_NOTES_$TAG.md"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists. Keeping its original installer unchanged."
-            # A stable filename on *every* release makes the README's /latest/download
-            # URL valid even when future installers have versioned file names.
-            if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fxq "$ALIAS_NAME"; then
-              echo "Stable download asset already exists; nothing to replace."
-            else
-              mkdir -p existing-release
-              gh release download "$TAG" --pattern "$(basename "$SETUP")" --dir existing-release
-              cp "existing-release/$(basename "$SETUP")" "$ALIAS"
-              test -s "$ALIAS" || { echo "::error::Failed to prepare stable installer alias."; exit 1; }
-              gh release upload "$TAG" "$ALIAS"
-              echo "Added stable installer alias to release $TAG."
-            fi
-          else
-            # For a new version publish BOTH names, containing the exact same EXE.
-            # Never redirect to a filename tied to an older version.
-            cp "$SETUP" "$ALIAS"
-            if [[ -f "$NOTES" ]]; then
-              gh release create "$TAG" "$SETUP" "$ALIAS" --title "Seiren Emote Controller $TAG" --target "$GITHUB_SHA" --notes-file "$NOTES" --latest
-            else
-              gh release create "$TAG" "$SETUP" "$ALIAS" --title "Seiren Emote Controller $TAG" --target "$GITHUB_SHA" --generate-notes --latest
-            fi
+            echo "Release $TAG already exists. Never replace published or draft assets automatically."
+            exit 0
           fi
-          gh release view "$TAG" --json url,isDraft,isPrerelease,assets
+          cp "$SETUP" "$ALIAS"
+          if [[ -f "$NOTES" ]]; then
+            gh release create "$TAG" "$SETUP" "$ALIAS" --draft --title "Seiren Emote Controller $TAG" --target "$GITHUB_SHA" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" "$SETUP" "$ALIAS" --draft --title "Seiren Emote Controller $TAG" --target "$GITHUB_SHA" --generate-notes
+          fi
+          echo "Draft created. Download exact EXE, sign it offline, upload sec-update.json and sec-update.sig, then publish manually."

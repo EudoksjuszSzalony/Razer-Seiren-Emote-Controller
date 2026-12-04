@@ -1090,7 +1090,7 @@ class App:
                     return
         except queue.Empty:
             pass
-        self.queue_after = self.root.after(100, self._check_queue)
+        if not getattr(self,'closing',False): self.queue_after = self.root.after(100, self._check_queue)
 
     def show(self):
         self.root.deiconify()

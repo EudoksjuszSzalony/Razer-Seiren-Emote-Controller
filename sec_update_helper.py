@@ -21,15 +21,23 @@ def wait_parent(pid):
     finally:k.CloseHandle(handle)
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('pid',type=int);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('pid',type=int);p.add_argument('install_root',type=Path);a=p.parse_args()
     if not getattr(sys,'frozen',False):raise SystemExit('Packaged helper required')
     d=Path(sys.executable).resolve().parent
     try:
         wait_parent(a.pid)
+        root=a.install_root.resolve()
+        if not (root/'SeirenEmoteController.exe').is_file() or not (root/'unins000.exe').is_file():
+            raise ValueError('Installed SEC missing')
+        if (root/'_internal'/'VERSION').read_text(encoding='ascii').strip()!=u.current_version():
+            raise ValueError('Installed version changed after staging')
         m=u.validate_manifest((d/u.MANIFEST).read_bytes(),(d/u.SIGNATURE).read_bytes(),u.current_version())
         setup=d/m['asset'];u.verify_file(setup,m)
-        result=subprocess.run([str(setup),'/SILENT','/SP-','/NORESTART','/NOCLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS','/RESTARTEXITCODE=3010'],check=False)
+        result=subprocess.run([str(setup),'/SILENT','/SP-','/NORESTART','/NOCLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS','/RESTARTEXITCODE=3010','/DIR='+str(root)],check=False)
         if result.returncode!=0:raise RuntimeError('Installer exit '+str(result.returncode))
+        for path in (setup,d/u.MANIFEST,d/u.SIGNATURE):
+            try:path.unlink()
+            except OSError:pass
         ctypes.windll.user32.MessageBoxW(None,'Update installed. Start SEC again when ready.','SEC Update',0x40)
     except Exception:
         ctypes.windll.user32.MessageBoxW(None,'Update could not be completed. No automatic retry. Open SEC to check again.','SEC Update',0x10)
