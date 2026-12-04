@@ -31,9 +31,9 @@ def result_page(ok,message,ref):
         +('' if ok else '<button onclick="window.usmAction=\'retry\';this.disabled=true">Retry verification and send</button> ')
         +'<button onclick="window.usmAction=\'close\'">Close</button><script>window.usmAction=null;</script>')
 
-def run(snapshot,telemetry=None):
+def run(snapshot,telemetry=None,crash=None):
     import webview
-    files=support.diagnostic_files(snapshot,telemetry)
+    files=support.diagnostic_files(snapshot,telemetry,crash)
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER']=False
     closed=threading.Event()
     finished=threading.Event()

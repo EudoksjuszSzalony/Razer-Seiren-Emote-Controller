@@ -47,15 +47,20 @@ def open_link(name):
     return webbrowser.open(urls[name])
 
 
-def diagnostic_files(snapshot,telemetry=None):
+def diagnostic_files(snapshot,telemetry=None,crash=None):
     files={'system.json':usm_support.collect_system(),
             'application.json':diagnostic_snapshot(**snapshot)}
     if telemetry is not None:files.update(telemetry_schema.validate_telemetry(telemetry))
+    if crash is not None:
+        if telemetry is None:raise ValueError('Missing current telemetry')
+        files[telemetry_schema.CRASH_FILE]=telemetry_schema.validate_crash(crash)
     return files
 
 def prepare_native(title,description,email,files,path,*,key_path=PUBLIC_KEY):
     base={'system.json','application.json'}
-    if set(files) not in (base,base|telemetry_schema.TELEMETRY_FILES): raise ValueError('Required diagnostics missing')
+    full=base|telemetry_schema.TELEMETRY_FILES
+    if set(files) not in (base,full,full|{telemetry_schema.CRASH_FILE}): raise ValueError('Required diagnostics missing')
+    if telemetry_schema.CRASH_FILE in files:telemetry_schema.validate_crash(files[telemetry_schema.CRASH_FILE])
     if set(files)!=base:telemetry_schema.validate_telemetry({name:files[name] for name in telemetry_schema.TELEMETRY_FILES})
     report=usm_support.build_report(title=title,description=description,app_version=APP_VERSION,email=email)
     pem=Path(key_path).read_bytes()

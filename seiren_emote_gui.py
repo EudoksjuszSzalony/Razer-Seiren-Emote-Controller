@@ -23,6 +23,7 @@ from PIL import Image, ImageTk
 import seiren_emote_bridge as bridge
 from support_dialog import show_support
 from sec_telemetry import SessionTelemetry
+from sec_crash import CrashJournal
 import sec_update
 from sec_update_ui import Updates, app_mutex
 from emote_importer import APP_DIR, EMOTES_DIR, import_from_cache
@@ -53,6 +54,7 @@ def diagonal_arrow_image() -> Image.Image:
 class App:
     def __init__(self, *, tray_only: bool = False):
         self.telemetry = SessionTelemetry()
+        self.crash_journal = CrashJournal(APP_DIR / 'Diagnostics', self.telemetry)
         configure_windows_app_identity()
         self.root = tk.Tk()
         original_callback_error = self.root.report_callback_exception
@@ -1139,8 +1141,14 @@ class App:
         self.root.destroy()
 
     def run(self):
-        self.root.mainloop()
-        if getattr(self,'closing',False): self.updates.launch_after_exit(self._install_update)
+        try:
+            self.root.mainloop()
+        except BaseException as exc:
+            self.crash_journal.finish(clean=False,exc=exc)
+            raise
+        clean=getattr(self,'closing',False)
+        self.crash_journal.finish(clean=clean)
+        if clean: self.updates.launch_after_exit(self._install_update)
 
 
 def main():
@@ -1157,7 +1165,7 @@ def main():
             if args.support_report_stdin:
                 from support_ipc import read_stdin
                 snapshot=read_stdin()
-                run(snapshot['application'],snapshot['telemetry'])
+                run(snapshot['application'],snapshot['telemetry'],snapshot.get('crash'))
             else:
                 backend,connected,playing=args.support_report
                 run(diagnostic_snapshot(backend=backend,connected=connected=='1',playing=playing=='1'))

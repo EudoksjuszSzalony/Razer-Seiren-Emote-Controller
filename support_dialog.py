@@ -12,6 +12,8 @@ def show_support(app):
     # A menu is not an additional dialog; Report a bug opens the single editor.
     menu=tk.Menu(app.root,tearoff=False)
     menu.add_command(label='Report a bug',command=lambda:launch_report(app))
+    if app.crash_journal.recovered() is not None:
+        menu.add_command(label='Discard previous session diagnostics',command=lambda:discard_recovery(app))
     menu.add_separator()
     menu.add_command(label='Check for updates',command=lambda:app.updates.check(manual=True))
     menu.add_command(label=('✓ ' if app.config['update_check'] else '')+'Check for updates at startup',command=lambda:app.updates.toggle('update_check'))
@@ -22,6 +24,10 @@ def show_support(app):
     try: menu.tk_popup(app.root.winfo_pointerx(),app.root.winfo_pointery())
     finally: menu.grab_release()
 
+def discard_recovery(app):
+    if messagebox.askyesno('Help & Support','Delete the saved previous-session diagnostics?',parent=app.root):
+        if not app.crash_journal.discard():messagebox.showwarning('Help & Support','Could not delete diagnostics.',parent=app.root)
+
 def launch_report(app):
     existing=getattr(app,'_support_process',None)
     if existing is not None and existing.poll() is None:return
@@ -31,7 +37,7 @@ def launch_report(app):
     if not getattr(sys,'frozen',False): command.append(str(Path(__file__).with_name('seiren_emote_gui.py')))
     command+=['--support-report-stdin']
     try:
-        payload=support_ipc.encode(snapshot,app.telemetry.snapshot())
+        payload=support_ipc.encode(snapshot,app.telemetry.snapshot(),app.crash_journal.recovered())
         process=subprocess.Popen(command,stdin=subprocess.PIPE)
         app._support_process=process
         def deliver():

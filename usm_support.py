@@ -34,9 +34,9 @@ def build_report(*, title, description, app_version, email='', include_system=Fa
     return data
 
 def pack_report(report, files=None):
-    encoded=json.dumps(report,ensure_ascii=False,indent=2).encode('utf-8')
-    extra={name:json.dumps(value,ensure_ascii=False,indent=2).encode('utf-8') for name,value in (files or {}).items()}
-    if set(extra)-{'system.json','application.json','events.json','errors.json','playback.json'} or len(encoded)+sum(map(len,extra.values()))>64_000: raise ValueError('Report metadata too large or invalid files')
+    encoded=json.dumps(report,ensure_ascii=False,separators=(',',':')).encode('utf-8')
+    extra={name:json.dumps(value,ensure_ascii=False,separators=(',',':')).encode('utf-8') for name,value in (files or {}).items()}
+    if set(extra)-{'system.json','application.json','events.json','errors.json','playback.json','crash.json'} or len(encoded)+sum(map(len,extra.values()))>64_000: raise ValueError('Report metadata too large or invalid files')
     stream=io.BytesIO()
     with zipfile.ZipFile(stream,'w',compression=zipfile.ZIP_DEFLATED) as z:
         z.writestr('report.json',encoded)
