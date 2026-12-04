@@ -114,3 +114,34 @@ class SupportTests(unittest.TestCase):
             self.assertEqual(request.get_method(),'GET')
             self.assertEqual(request.full_url,s.COMMUNITY_URL+'api/health')
             self.assertIsNone(request.data)
+
+    def test_native_trust_context_is_scoped_and_strict(self):
+        import ssl,urllib.request
+        from unittest.mock import MagicMock
+        original=ssl.SSLContext
+        context=MagicMock()
+        with patch.object(s.truststore,'SSLContext',return_value=context) as factory, patch('urllib.request.build_opener') as opener:
+            s.support_opener()
+            factory.assert_called_once_with(ssl.PROTOCOL_TLS_CLIENT)
+            self.assertEqual(context.verify_mode,ssl.CERT_REQUIRED)
+            self.assertIs(context.check_hostname,True)
+            handlers=opener.call_args.args
+            self.assertIsInstance(handlers[0],s.NoRedirect)
+            self.assertIsInstance(handlers[1],urllib.request.HTTPSHandler)
+            self.assertIs(handlers[1]._context,context)
+        self.assertIs(ssl.SSLContext,original)
+    def test_both_requests_use_native_context(self):
+        with patch.object(s,'support_opener') as factory:
+            r=factory.return_value.open.return_value.__enter__.return_value
+            r.status=200;r.read.return_value=b'{"service":"usm","submissionsEnabled":true}'
+            self.assertTrue(s.health_probe()[0])
+            r.status=202;r.read.return_value=b'{"id":"test","status":"queued"}'
+            self.assertTrue(s.submit_native({'id':'test'},'token')[0])
+            self.assertEqual(factory.call_count,2)
+    def test_native_context_failure_has_no_insecure_fallback(self):
+        with patch.object(s.truststore,'SSLContext',side_effect=RuntimeError('PRIVATE_CONTEXT_DETAIL')), patch('urllib.request.build_opener') as opener:
+            ok,msg=s.health_probe()
+            self.assertFalse(ok);self.assertIn('RuntimeError',msg)
+            self.assertNotIn('PRIVATE_CONTEXT_DETAIL',msg)
+            self.assertFalse(s.submit_native({'id':'test'},'token')[0])
+            opener.assert_not_called()

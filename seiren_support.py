@@ -6,6 +6,7 @@ import urllib.request
 from pathlib import Path
 import webbrowser
 import usm_support
+import truststore
 
 COMMUNITY_URL='https://unifiedsupportmanager.adekdj74.workers.dev/'
 REPORT_URL=COMMUNITY_URL+'report'
@@ -59,6 +60,13 @@ def prepare_native(title,description,email,files,path,*,key_path=PUBLIC_KEY):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
+def support_opener():
+    """Use native OS certificate validation for USM only; never patch global SSL."""
+    context=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.verify_mode=ssl.CERT_REQUIRED
+    context.check_hostname=True
+    return urllib.request.build_opener(NoRedirect(),urllib.request.HTTPSHandler(context=context))
+
 def transport_error(exc):
     """Return only exception classes and numeric OS/TLS codes, never raw messages."""
     parts=[]
@@ -81,7 +89,7 @@ def health_probe():
     try:
         req=urllib.request.Request(COMMUNITY_URL+'api/health',
             headers={'User-Agent':'SeirenEmoteController-Support/1.1'})
-        with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as response:
+        with support_opener().open(req,timeout=20) as response:
             phase='read response'
             raw=response.read(4096)
             phase='decode response'
@@ -103,7 +111,7 @@ def submit_native(envelope,token):
             data=json.dumps({**envelope,'token':token},separators=(',',':')).encode('utf-8'),
             headers={'Content-Type':'application/json','User-Agent':'SeirenEmoteController-Support/1.1'},method='POST')
         phase='HTTPS submit'
-        with urllib.request.build_opener(NoRedirect()).open(request,timeout=20) as response:
+        with support_opener().open(request,timeout=20) as response:
             phase='read receipt'
             raw=response.read(4096)
             phase='decode receipt'

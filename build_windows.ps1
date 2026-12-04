@@ -17,7 +17,7 @@ if (!(Test-Path 'support_public.pem' -PathType Leaf)) {
     throw 'Missing support_public.pem. Provision the verified USM public key before packaging.'
 }
 ExecOrFail 'Validate support public key' { py -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric import rsa; k=serialization.load_pem_public_key(Path('support_public.pem').read_bytes()); assert isinstance(k,rsa.RSAPublicKey) and k.key_size==3072" }
-ExecOrFail 'PyInstaller' { py -m PyInstaller --noconfirm --clean --onedir --windowed --name SeirenEmoteController --icon build_assets/app.ico --add-data 'emote_manifest.json;.' --add-data 'support_public.pem;.' seiren_emote_gui.py }
+ExecOrFail 'PyInstaller' { py -m PyInstaller --noconfirm --clean --onedir --windowed --collect-submodules truststore --name SeirenEmoteController --icon build_assets/app.ico --add-data 'emote_manifest.json;.' --add-data 'support_public.pem;.' seiren_emote_gui.py }
 
 $application = Join-Path $PSScriptRoot 'dist\SeirenEmoteController\SeirenEmoteController.exe'
 if (!(Test-Path $application)) { throw "Packaged application missing: $application" }

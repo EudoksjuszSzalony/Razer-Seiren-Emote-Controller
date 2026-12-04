@@ -3,3 +3,4 @@ hidapi>=0.14,<1
 pystray>=0.19.5,<1
 cryptography>=46,<48
 pywebview>=5.4,<6
+truststore>=0.10.4,<1
