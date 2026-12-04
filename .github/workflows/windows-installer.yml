@@ -40,7 +40,12 @@ jobs:
           }
       - name: Build app and installer
         shell: pwsh
-        run: .\build_windows.ps1
+        run: |
+          $PythonExe = Join-Path $env:pythonLocation 'python.exe'
+          if (!(Test-Path -LiteralPath $PythonExe)) { throw 'setup-python interpreter missing' }
+          & $PythonExe -c "import sys; print(sys.executable,sys.version); assert sys.version_info[:2]==(3,12)"
+          if ($LASTEXITCODE -ne 0) { throw 'Unexpected CI Python version' }
+          .\build_windows.ps1 -PythonExe $PythonExe
       - name: Check installer output
         shell: pwsh
         run: |

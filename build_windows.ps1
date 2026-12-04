@@ -1,5 +1,5 @@
 # Build a self-contained Windows installer with Python 3.12 and Inno Setup 6.
-param([switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath)
+param([switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath, [string]$PythonExe)
 if ($SkipInstaller -and $InstallerOnly) { throw 'Choose either SkipInstaller or InstallerOnly' }
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -38,17 +38,23 @@ if ($InstallerOnly) {
     $CleanFlags = @()
     if ($Clean) { $CleanFlags = @('--clean') }
     if (Test-Path -LiteralPath $Stamp) { Remove-Item -LiteralPath $Stamp -Force }
-ExecOrFail 'Install build dependencies' { py -m pip install -r requirements-openrgb.txt 'pyinstaller>=6.11,<7' }
-ExecOrFail 'Generate application icon' { py tools/create_icon.py }
-ExecOrFail 'Unit tests' { py -m unittest discover -s tests -v }
+    if (!$PythonExe) {
+        $PythonExe = (& py -3.12 -c "import sys; print(sys.executable)")
+        if ($LASTEXITCODE -ne 0) { throw 'Python 3.12 not found; supply -PythonExe with Python 3.12 or 3.13 x64' }
+    }
+    $PythonExe = (Resolve-Path -LiteralPath $PythonExe).Path
+    ExecOrFail 'Verify build interpreter' { & $PythonExe -c "import sys,struct; print(sys.executable,sys.version); assert sys.version_info[:2] in ((3,12),(3,13)) and struct.calcsize('P')==8, 'Expected Python 3.12 or 3.13 x64'" }
+ExecOrFail 'Install build dependencies' { & $PythonExe -m pip install --only-binary=hidapi -r requirements-openrgb.txt 'pyinstaller>=6.11,<7' }
+ExecOrFail 'Generate application icon' { & $PythonExe tools/create_icon.py }
+ExecOrFail 'Unit tests' { & $PythonExe -m unittest discover -s tests -v }
 
-ExecOrFail 'Validate support public key' { py -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric import rsa; k=serialization.load_pem_public_key(Path('support_public.pem').read_bytes()); assert isinstance(k,rsa.RSAPublicKey) and k.key_size==3072" }
-ExecOrFail 'Validate update public key' { py -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; assert isinstance(serialization.load_pem_public_key(Path('update_public.pem').read_bytes()),Ed25519PublicKey)" }
-ExecOrFail 'PyInstaller' { py -m PyInstaller --noconfirm @CleanFlags --onedir --windowed --collect-submodules truststore --name SeirenEmoteController --icon build_assets/app.ico --add-data 'emote_manifest.json;.' --add-data 'support_public.pem;.' --add-data 'update_public.pem;.' --add-data 'VERSION;.' seiren_emote_gui.py }
+ExecOrFail 'Validate support public key' { & $PythonExe -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric import rsa; k=serialization.load_pem_public_key(Path('support_public.pem').read_bytes()); assert isinstance(k,rsa.RSAPublicKey) and k.key_size==3072" }
+ExecOrFail 'Validate update public key' { & $PythonExe -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; assert isinstance(serialization.load_pem_public_key(Path('update_public.pem').read_bytes()),Ed25519PublicKey)" }
+ExecOrFail 'PyInstaller' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onedir --windowed --collect-submodules truststore --name SeirenEmoteController --icon build_assets/app.ico --add-data 'emote_manifest.json;.' --add-data 'support_public.pem;.' --add-data 'update_public.pem;.' --add-data 'VERSION;.' seiren_emote_gui.py }
 $application = Join-Path $PSScriptRoot 'dist\SeirenEmoteController\SeirenEmoteController.exe'
 if (!(Test-Path $application)) { throw "Packaged application missing: $application" }
 Write-Host "Packaged application: $application"
-ExecOrFail 'Build isolated update helper' { py -m PyInstaller --noconfirm @CleanFlags --onefile --windowed --collect-submodules truststore --name SECUpdateHelper --distpath build/update-helper --workpath build/update-work --add-data 'VERSION;.' --add-data 'update_public.pem;.' sec_update_helper.py }
+ExecOrFail 'Build isolated update helper' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onefile --windowed --collect-submodules truststore --name SECUpdateHelper --distpath build/update-helper --workpath build/update-work --add-data 'VERSION;.' --add-data 'update_public.pem;.' sec_update_helper.py }
 Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination 'dist\SeirenEmoteController\SECUpdateHelper.exe' -Force
 
     New-Item -ItemType Directory -Force (Split-Path $Stamp -Parent) | Out-Null
