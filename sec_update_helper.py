@@ -1,0 +1,37 @@
+"""Frozen helper runs outside the install directory after SEC has exited."""
+import argparse
+import ctypes
+from ctypes import wintypes
+from pathlib import Path
+import subprocess
+import sys
+import sec_update as u
+
+def wait_parent(pid):
+    k=ctypes.WinDLL('kernel32',use_last_error=True)
+    k.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD];k.OpenProcess.restype=wintypes.HANDLE
+    k.WaitForSingleObject.argtypes=[wintypes.HANDLE,wintypes.DWORD];k.WaitForSingleObject.restype=wintypes.DWORD
+    k.CloseHandle.argtypes=[wintypes.HANDLE]
+    handle=k.OpenProcess(0x00100000,False,pid)
+    if not handle:
+        if ctypes.get_last_error()==87:return
+        raise OSError('Cannot confirm SEC exit')
+    try:
+        if k.WaitForSingleObject(handle,60000)!=0:raise OSError('SEC still running')
+    finally:k.CloseHandle(handle)
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument('pid',type=int);a=p.parse_args()
+    if not getattr(sys,'frozen',False):raise SystemExit('Packaged helper required')
+    d=Path(sys.executable).resolve().parent
+    try:
+        wait_parent(a.pid)
+        m=u.validate_manifest((d/u.MANIFEST).read_bytes(),(d/u.SIGNATURE).read_bytes(),u.current_version())
+        setup=d/m['asset'];u.verify_file(setup,m)
+        result=subprocess.run([str(setup),'/SILENT','/SP-','/NORESTART','/NOCLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS','/RESTARTEXITCODE=3010'],check=False)
+        if result.returncode!=0:raise RuntimeError('Installer exit '+str(result.returncode))
+        ctypes.windll.user32.MessageBoxW(None,'Update installed. Start SEC again when ready.','SEC Update',0x40)
+    except Exception:
+        ctypes.windll.user32.MessageBoxW(None,'Update could not be completed. No automatic retry. Open SEC to check again.','SEC Update',0x10)
+        raise SystemExit(1)
+if __name__=='__main__':main()
