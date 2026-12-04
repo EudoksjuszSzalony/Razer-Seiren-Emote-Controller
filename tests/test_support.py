@@ -84,3 +84,33 @@ class SupportTests(unittest.TestCase):
         self.assertIn('checked disabled',page)
         self.assertIn('&lt;script&gt;bad&lt;/script&gt;',page)
         self.assertNotIn('<script>bad</script>',page)
+
+    def test_transport_error_is_specific_and_redacted(self):
+        import ssl,urllib.error
+        with patch('urllib.request.build_opener') as opener:
+            opener.return_value.open.side_effect=urllib.error.URLError(ssl.SSLCertVerificationError(1,'PRIVATE_PATH'))
+            ok,msg=s.submit_native({'id':'test'},'SECRET_TOKEN')
+            self.assertFalse(ok)
+            self.assertIn('HTTPS submit',msg)
+            self.assertIn('SSLCertVerificationError',msg)
+            self.assertNotIn('PRIVATE_PATH',msg)
+            self.assertNotIn('SECRET_TOKEN',msg)
+            self.assertIn('SSLCertVerificationError',s.health_probe()[1])
+    def test_bad_receipt_is_distinguished(self):
+        with patch('urllib.request.build_opener') as opener:
+            r=opener.return_value.open.return_value.__enter__.return_value
+            r.status=202;r.read.return_value=b'PRIVATE_INVALID_JSON'
+            ok,msg=s.submit_native({'id':'test'},'token')
+            self.assertFalse(ok)
+            self.assertIn('decode receipt',msg)
+            self.assertIn('JSONDecodeError',msg)
+            self.assertNotIn('PRIVATE_INVALID_JSON',msg)
+    def test_health_probe_never_posts(self):
+        with patch('urllib.request.build_opener') as opener:
+            r=opener.return_value.open.return_value.__enter__.return_value
+            r.status=200;r.read.return_value=b'{"service":"usm","submissionsEnabled":true}'
+            self.assertEqual(s.health_probe(),(True,'HTTP 200; submissions enabled'))
+            request=opener.return_value.open.call_args.args[0]
+            self.assertEqual(request.get_method(),'GET')
+            self.assertEqual(request.full_url,s.COMMUNITY_URL+'api/health')
+            self.assertIsNone(request.data)

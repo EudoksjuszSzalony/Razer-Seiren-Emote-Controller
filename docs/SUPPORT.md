@@ -23,3 +23,7 @@ Help & Support is now a menu. Report a bug opens one SEC-owned WebView2 window i
 The archive contains report.json, system.json and application.json; the last two contain only allowlisted system metadata and a passive backend/connection/playback snapshot. No raw logs, file names, environment variables, full configuration or additional HID operations. User-entered text is not automatically scrubbed. Test with synthetic data; check the same reference in USM Admin and the two separate diagnostic panels. Verify cancellation, failed challenge, retry and no duplicate on an uncertain delivery before release.
 
 The development report version is 1.1.0+support-dev. Update this before official release. To build a local standalone executable after provisioning the key, run `.\build_windows.ps1 -SkipInstaller`. Installer and release validation remain separate. Do not merge to main before approval: main-branch CI can publish a release.
+
+## Transport troubleshooting
+
+The single-window error shows the failing stage, exception class and numeric OS/TLS codes only. No raw exception messages, response bodies, report data or tokens are displayed. From the repo root, `py -c "import seiren_support as s; print(s.health_probe())"` checks the same HTTPS stack without sending a report. A successful health probe does not establish that a POST succeeded. Check the original report UUID in the local admin inbox before creating another report after an uncertain result. TLS verification remains enabled; do not disable it to diagnose certificate errors.

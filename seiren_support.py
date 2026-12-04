@@ -1,5 +1,8 @@
 """Seiren support adapter: explicit preview, local encryption, browser upload."""
 import json
+import ssl
+import urllib.error
+import urllib.request
 from pathlib import Path
 import webbrowser
 import usm_support
@@ -53,23 +56,61 @@ def prepare_native(title,description,email,files,path,*,key_path=PUBLIC_KEY):
     usm_support.export_envelope(path,envelope)
     return envelope
 
-class NoRedirect(__import__('urllib.request',fromlist=['HTTPRedirectHandler']).HTTPRedirectHandler):
+class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
+
+def transport_error(exc):
+    """Return only exception classes and numeric OS/TLS codes, never raw messages."""
+    parts=[]
+    current=exc
+    for _ in range(3):
+        if not isinstance(current,BaseException):break
+        parts.append(type(current).__name__)
+        for name in ('errno','winerror','verify_code'):
+            code=getattr(current,name,None)
+            if type(code) is int:parts.append(f'{name}={code}')
+        nested=getattr(current,'reason',None)
+        if not isinstance(nested,BaseException):nested=current.__cause__
+        if nested is current:break
+        current=nested
+    return ' / '.join(parts)
+
+def health_probe():
+    """Read-only connectivity test with the same HTTPS stack as report uploads."""
+    phase='HTTPS connect'
+    try:
+        req=urllib.request.Request(COMMUNITY_URL+'api/health',
+            headers={'User-Agent':'SeirenEmoteController-Support/1.1'})
+        with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as response:
+            phase='read response'
+            raw=response.read(4096)
+            phase='decode response'
+            result=json.loads(raw)
+            if response.status==200 and isinstance(result,dict) and result.get('service')=='usm':
+                return True,'HTTP 200; submissions '+('enabled' if result.get('submissionsEnabled') is True else 'closed')
+            return False,'Unexpected health receipt'
+    except urllib.error.HTTPError as exc:
+        return False,'Health HTTP '+str(exc.code)
+    except Exception as exc:
+        return False,phase+': '+transport_error(exc)
 
 def submit_native(envelope,token):
     """Fixed HTTPS destination; no redirects, no secrets, exact receipt check."""
-    import urllib.request
-    import urllib.error
     if not isinstance(token,str) or not 1<=len(token)<=2048: raise ValueError('Invalid verification token')
-    request=urllib.request.Request(COMMUNITY_URL+'api/submit',
-        data=json.dumps({**envelope,'token':token},separators=(',',':')).encode('utf-8'),
-        headers={'Content-Type':'application/json','User-Agent':'SeirenEmoteController-Support/1.1'},method='POST')
+    phase='prepare HTTPS request'
     try:
+        request=urllib.request.Request(COMMUNITY_URL+'api/submit',
+            data=json.dumps({**envelope,'token':token},separators=(',',':')).encode('utf-8'),
+            headers={'Content-Type':'application/json','User-Agent':'SeirenEmoteController-Support/1.1'},method='POST')
+        phase='HTTPS submit'
         with urllib.request.build_opener(NoRedirect()).open(request,timeout=20) as response:
-            result=json.loads(response.read(4096))
-            if response.status==202 and result.get('id')==envelope['id'] and result.get('status')=='queued': return True,'Report queued successfully.'
-            return False,'Delivery not confirmed.'
+            phase='read receipt'
+            raw=response.read(4096)
+            phase='decode receipt'
+            result=json.loads(raw)
+            if response.status==202 and isinstance(result,dict) and result.get('id')==envelope['id'] and result.get('status')=='queued': return True,'Report queued successfully.'
+            return False,'Unexpected receipt (HTTP '+str(response.status)+'). Retry uses the same reference.'
     except urllib.error.HTTPError as exc:
         return False,{400:'Report rejected (400).',403:'Security verification rejected (403).',409:'Reference conflict (409).',429:'Submission limit reached (429).',503:'Service unavailable (503).'}.get(exc.code,'HTTP error '+str(exc.code))
-    except Exception:
-        return False,'Delivery not confirmed. Retry uses the same reference.'
+    except Exception as exc:
+        return False,'Delivery not confirmed. '+phase+': '+transport_error(exc)+'. Retry uses the same reference.'
