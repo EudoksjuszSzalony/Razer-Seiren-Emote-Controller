@@ -33,7 +33,7 @@ def main():
             raise ValueError('Installed version changed after staging')
         m=u.validate_manifest((d/u.MANIFEST).read_bytes(),(d/u.SIGNATURE).read_bytes(),u.current_version())
         setup=d/m['asset'];u.verify_file(setup,m)
-        result=subprocess.run([str(setup),'/SILENT','/SP-','/NORESTART','/NOCLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS','/RESTARTEXITCODE=3010','/DIR='+str(root)],check=False)
+        result=subprocess.run([str(setup),'/SILENT','/SP-','/NORESTART','/NOCLOSEAPPLICATIONS','/NORESTARTAPPLICATIONS','/TASKS=','/RESTARTEXITCODE=3010','/DIR='+str(root)],check=False)
         if result.returncode!=0:raise RuntimeError('Installer exit '+str(result.returncode))
         for path in (setup,d/u.MANIFEST,d/u.SIGNATURE):
             try:path.unlink()
