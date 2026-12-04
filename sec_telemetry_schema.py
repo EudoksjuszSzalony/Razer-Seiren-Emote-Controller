@@ -45,3 +45,23 @@ def validate_telemetry(files):
         raise ValueError('Invalid playback counters')
     if events['uptime_ms']!=errors['uptime_ms']: raise ValueError('Inconsistent diagnostic snapshot')
     return files
+
+
+CRASH_FILE='crash.json'
+
+def validate_crash(value):
+    """Previous session checkpoint: not proof of a software crash."""
+    if not isinstance(value,dict) or set(value)!={'reason','exception','errors','playback'}:
+        raise ValueError('Invalid crash checkpoint')
+    reason=value['reason'];error=value['exception']
+    if reason not in ('unclean_exit','uncaught_exception'):
+        raise ValueError('Invalid termination reason')
+    if reason=='unclean_exit':
+        if error is not None:raise ValueError('Unexpected exception')
+    elif not isinstance(error,str) or error not in ERROR_TYPES:
+        raise ValueError('Invalid termination exception')
+    validate_history(value['errors'],errors=True)
+    counters=value['playback']
+    if not isinstance(counters,dict) or set(counters)!=set(COUNTERS) or not all(number(v) for v in counters.values()):
+        raise ValueError('Invalid previous playback counters')
+    return value
