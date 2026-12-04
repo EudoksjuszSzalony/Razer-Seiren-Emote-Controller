@@ -144,6 +144,7 @@ class Tray:
                              lambda *_: self.queue.put('toggle_animated_tray'),
                              checked=lambda _: self.animated_enabled()),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem('Check for updates', lambda *_: self.queue.put('check_updates')),
             pystray.MenuItem('Exit', lambda *_: self.queue.put('exit')),
         )
         self.icon = pystray.Icon('SeirenEmoteController', tray_image(), 'Seiren Emote Controller', menu)
@@ -164,6 +165,14 @@ class Tray:
         self._last_icon_update = 0.0
         if self.icon:
             self.icon.icon = tray_image()
+
+    def notify(self,message):
+        # Notification failure must not stop playback or an update check.
+        try:
+            if self.icon and self.icon.HAS_NOTIFICATION:
+                self.icon.notify(message,'Seiren Emote Controller')
+        except Exception:
+            pass
 
     def refresh(self):
         if self.icon:

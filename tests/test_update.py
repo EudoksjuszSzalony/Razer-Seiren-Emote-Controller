@@ -55,3 +55,16 @@ class UpdateTests(unittest.TestCase):
             self.assertEqual(u.stage('1.2.0','1.1.0',self.root),self.m)
         self.assertEqual((self.root/self.m['asset']).read_bytes(),self.data)
         self.assertEqual((self.root/u.SIGNATURE).read_bytes(),sig)
+
+    def test_missing_signature_does_not_download_exe(self):
+        from urllib.error import HTTPError
+        with patch.object(u,'fetch',side_effect=[b'manifest',HTTPError(u.API,404,'missing',{},None)]),patch.object(u,'open_url') as download:
+            with self.assertRaises(HTTPError):u.stage('1.2.0','1.1.0',self.root)
+            download.assert_not_called()
+
+    def test_truncated_download_rejected(self):
+        raw,sig=self.signed()
+        original=u.validate_manifest
+        with patch.object(u,'fetch',side_effect=[raw,sig]),patch.object(u,'validate_manifest',side_effect=lambda a,b,c,expected=None:original(a,b,c,self.pub,expected)),patch.object(u,'open_url',return_value=io.BytesIO(self.data[:-1])):
+            with self.assertRaises(ValueError):u.stage('1.2.0','1.1.0',self.root)
+        self.assertFalse((self.root/u.SIGNATURE).exists())

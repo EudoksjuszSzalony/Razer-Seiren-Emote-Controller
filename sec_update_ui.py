@@ -28,6 +28,9 @@ class Updates:
         self.app.status.set(labels[key]+(': enabled' if self.app.config[key] else ': disabled'))
         if key!='update_restart' and self.app.config[key]:self.check()
 
+    def startup_check(self):
+        if self.app.config['update_check']:self.check()
+
     def check(self,manual=False):
         if self.busy:
             if manual:self.app.status.set('Update check already running.')
@@ -53,6 +56,8 @@ class Updates:
             if manual:messagebox.showinfo('SEC Updates','You are up to date.',parent=self.app.root)
             return
         self.app.status.set('SEC '+v+' available.')
+        if not manual:
+            self.app.tray.notify('SEC '+v+' is available. Use Check for updates in the tray or Help & Support.')
         if not installed():
             if manual:messagebox.showinfo('SEC Updates','Version '+v+' is available. Automatic installation requires an installed, signed SEC build.',parent=self.app.root)
             return
@@ -60,13 +65,14 @@ class Updates:
         self.busy=True
         self.manual=manual
         def worker():
-            d=Path(tempfile.mkdtemp(prefix='SEC-update-'))
+            d=None
             try:
+                d=Path(tempfile.mkdtemp(prefix='SEC-update-'))
                 m=u.stage(v,u.current_version(),d)
                 shutil.copyfile(Path(sys.executable).resolve().parent/'SECUpdateHelper.exe',d/'SECUpdateHelper.exe')
                 self.app.queue.put(('update_staged',d,m,None))
             except Exception as exc:
-                shutil.rmtree(d,ignore_errors=True)
+                if d is not None:shutil.rmtree(d,ignore_errors=True)
                 self.app.queue.put(('update_staged',None,None,type(exc).__name__))
         threading.Thread(target=worker,daemon=True,name='SEC-UpdateDownload').start()
 
@@ -79,6 +85,8 @@ class Updates:
         self.ready=(d,m)
         self.app.status.set('Verified update '+m['version']+' ready.')
         if self.manual:self.offer()
+        elif self.app.config['update_install_exit']:
+            self.app.tray.notify('Verified SEC '+m['version']+' is ready. It will install when you exit SEC.')
 
     def offer(self):
         support=getattr(self.app,'_support_process',None)
@@ -106,6 +114,9 @@ class Updates:
             subprocess.Popen(command,cwd=str(d),close_fds=True,env={**os.environ,'PYINSTALLER_RESET_ENVIRONMENT':'1'})
         except Exception:
             shutil.rmtree(d,ignore_errors=True)
+            if os.name=='nt':
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(None,'The verified update could not be started. Open SEC and check for updates again.','SEC Updates',0x10)
 
 def app_mutex():
     """Keep Inno Setup from modifying files while any packaged SEC process is active."""

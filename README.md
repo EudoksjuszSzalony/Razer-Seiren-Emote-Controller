@@ -107,7 +107,10 @@ The optional animated Tray refreshes at **up to 5 FPS**, without issuing extra U
 ### Developer Tools (optional)
 Click **Developer Tools** in the main window to reveal **Backend**, **Connect**, and **Stop** for manual troubleshooting. The controls are hidden by default so everyday playback remains simple; no manual connection is required.
 
-All local media and user settings are stored under `%LOCALAPPDATA%\SeirenEmoteController`. The application does not upload your files.
+All local media and user settings are stored under `%LOCALAPPDATA%\SeirenEmoteController`. Media files are not uploaded. Private bug reports are sent only when you choose to submit them in **Help & Support**, with a preview of the included diagnostics.
+
+### Software updates
+SEC checks for newer stable GitHub releases on startup. Use **Check for updates** in Help & Support or the tray to install a verified update now. Enable **Download and install updates on exit** to stage updates automatically and install on normal exit; **Restart after automatic update** is optional. Closing the window to the tray is not an exit. Updates preserve local settings and media. The updater verifies an Ed25519-signed manifest and the installer SHA-256 before execution. The initial updater-capable version must be installed manually. Developers: see [UPDATER.md](docs/UPDATER.md).
 
 ---
 ## Why this project?
@@ -127,7 +130,7 @@ The goal was to create a **simple, standalone controller** for the
 - README badge SVGs are rendered **by Shields.io** and mirrored into this repository by GitHub Actions roughly every six hours. This retains the original Shields design without loading a Shields URL through GitHub Camo on every page view. Download counts reflect GitHub Release asset downloads, not unique users or repository clones.
 - A layer-based in-app animation editor is a future idea, **not included** in this branch.
 
-- The installer is currently **not digitally signed**.
+- The installer is currently **not Authenticode-signed**. The built-in updater uses its own Ed25519 release signature.
   Windows SmartScreen may show a warning before launch.
 - **Razer-owned original GIF assets are not redistributed** in this repository or release packages.
 - This is an **independent community project** and is **not affiliated with Razer**.

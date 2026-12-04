@@ -125,7 +125,7 @@ class App:
         # Defer until widgets, the tray, and the Tk event loop are initialized.
         self.root.after(600, self._restore_last_emote)
         self.root.after(1200, self._maybe_first_run_import)
-        if self.config['update_check']: self.root.after(3000,self.updates.check)
+        self.root.after(3000,self.updates.startup_check)
 
     @staticmethod
     def _all_emote_files():
@@ -1058,6 +1058,10 @@ class App:
                     self.updates.checked(*cmd[1:])
                 elif isinstance(cmd,tuple) and cmd[0]=='update_staged':
                     self.updates.staged(*cmd[1:])
+                    if getattr(self,'closing',False):return
+                elif cmd == 'check_updates':
+                    self.show()
+                    self.updates.check(manual=True)
                 elif cmd == 'open':
                     self.show()
                 elif cmd == 'toggle_autostart':
