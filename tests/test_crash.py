@@ -1,4 +1,4 @@
-import io,json,tempfile,unittest
+import io,json,tempfile,unittest,subprocess,sys
 from pathlib import Path
 import sec_crash
 import sec_telemetry
@@ -11,9 +11,9 @@ import zipfile
 class CrashTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name)
         self.t=sec_telemetry.SessionTelemetry()
-    def tearDown(self):self.temp.cleanup()
     def journal(self):
         j=sec_crash.CrashJournal(self.root,self.t,interval=3600)
         self.addCleanup(j.finish,clean=True)
@@ -39,6 +39,22 @@ class CrashTests(unittest.TestCase):
         other=self.journal()
         self.assertTrue(first.available);self.assertFalse(other.available)
         other.finish(clean=True);self.assertTrue(first.active.exists())
+    def test_real_process_kill_recovers_checkpoint(self):
+        code="import sys,time; from pathlib import Path; from sec_crash import CrashJournal; from sec_telemetry import SessionTelemetry; t=SessionTelemetry(); t.record('connect_failed',OSError('private')); j=CrashJournal(Path(sys.argv[1]),t); assert j.available; print('ready',flush=True); time.sleep(120)"
+        proc=subprocess.Popen([sys.executable,'-c',code,str(self.root)],cwd=Path(__file__).resolve().parents[1],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        try:
+            import time
+            deadline=time.monotonic()+10
+            while not (self.root/'session-active.json').exists() and proc.poll() is None and time.monotonic()<deadline:time.sleep(.02)
+            self.assertIsNone(proc.poll())
+            self.assertTrue((self.root/'session-active.json').exists())
+            proc.kill();proc.communicate(timeout=10)
+        finally:
+            if proc.poll() is None:proc.kill();proc.communicate()
+        j=self.journal();r=j.recovered()
+        self.assertEqual(r['reason'],'unclean_exit')
+        self.assertIsNone(r['exception'])
+        self.assertEqual(r['errors']['items'][-1]['code'],'connect_failed')
     def test_bad_checkpoint_is_ignored(self):
         (self.root/'session-active.json').write_text('{"secret":"not allowed"}')
         j=self.journal();self.assertTrue(j.available);self.assertIsNone(j.recovered())
