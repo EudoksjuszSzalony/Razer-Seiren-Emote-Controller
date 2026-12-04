@@ -21,6 +21,7 @@ from tkinter import ttk, filedialog, messagebox
 from PIL import Image, ImageTk
 
 import seiren_emote_bridge as bridge
+from support_dialog import show_support
 from emote_importer import APP_DIR, EMOTES_DIR, import_from_cache
 from media_library import import_user_media, media_signature
 from windows_integration import (Tray, autostart_enabled, set_autostart,
@@ -152,6 +153,9 @@ class App:
                   bg=SURFACE, fg=FG).pack(side='left', padx=(0, 7))
         tk.Button(library_actions, text='Refresh icons', command=self.refresh_library,
                   bg=SURFACE, fg=FG).pack(side='left')
+
+        tk.Button(library_actions, text='Help & Support', command=lambda: show_support(self),
+                  bg=SURFACE, fg=GREEN).pack(side='right')
 
         controls = tk.Frame(self.root, bg=BG, padx=14, pady=5)
         controls.pack(fill='x')

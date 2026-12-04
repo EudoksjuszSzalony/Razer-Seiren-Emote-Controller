@@ -1,0 +1,55 @@
+import base64,io,json,tempfile,unittest,zipfile,sys
+from pathlib import Path
+from unittest.mock import patch
+from cryptography.hazmat.primitives import hashes,serialization
+from cryptography.hazmat.primitives.asymmetric import rsa,padding
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import seiren_support as s
+
+class SupportTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.key=rsa.generate_private_key(public_exponent=65537,key_size=3072)
+        cls.pem=cls.key.public_key().public_bytes(serialization.Encoding.PEM,serialization.PublicFormat.SubjectPublicKeyInfo)
+    def test_opt_in_and_allowlist(self):
+        with patch.object(s.usm_support,'collect_system',return_value={'os':'Windows'}) as collect:
+            r=s.build_report('Title','Description')
+            collect.assert_not_called()
+            self.assertNotIn('system',r)
+            self.assertEqual(r['description'],'Description')
+            r=s.build_report('Title','Description',include_system=True,snapshot={'backend':'hid','connected':True,'playing':False,'path':'SECRET_PATH','token':'SECRET_TOKEN'})
+            self.assertEqual(r['system'],{'os':'Windows'})
+            self.assertIn('"backend": "hid"',r['description'])
+            self.assertNotIn('SECRET',json.dumps(r))
+    def test_unknown_backend_is_redacted(self):
+        self.assertEqual(s.diagnostic_snapshot(backend='PRIVATE_PATH',connected=1,playing='yes'),{'backend':'unknown','connected':False,'playing':False})
+    def test_bounds_and_empty_description(self):
+        for desc in ('',' '*3,'x'*8000):
+            with self.assertRaises(ValueError):s.build_report('Title',desc,snapshot={'backend':'hid'})
+    def test_encrypted_envelope_roundtrip(self):
+        r=s.build_report('Title','SECRET_DESCRIPTION')
+        with tempfile.TemporaryDirectory() as d:
+            pem=Path(d)/'public.pem';pem.write_bytes(self.pem)
+            out=Path(d)/'test.usm.json'
+            ref=s.export_report(r,out,key_path=pem)
+            raw=out.read_text()
+            self.assertNotIn('SECRET_DESCRIPTION',raw)
+            env=json.loads(raw);p=env['payload']
+            self.assertEqual(env['id'],ref);self.assertEqual(env['project'],'seiren')
+            key=self.key.decrypt(base64.b64decode(p['key']),padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+            data=AESGCM(key).decrypt(base64.b64decode(p['nonce']),base64.b64decode(p['data']),f'USM1|seiren|{ref}|{p["kid"]}'.encode())
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                self.assertEqual(z.namelist(),['report.json'])
+                self.assertEqual(json.loads(z.read('report.json')),r)
+            with self.assertRaises(FileExistsError):s.export_report(r,out,key_path=pem)
+            self.assertEqual(out.read_text(),raw)
+    def test_missing_key_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            out=Path(d)/'test.usm.json'
+            with self.assertRaises(FileNotFoundError):s.export_report(s.build_report('a','b'),out,key_path=Path(d)/'missing.pem')
+            self.assertFalse(out.exists())
+    def test_links_use_fixed_destinations(self):
+        with patch.object(s.webbrowser,'open',return_value=True) as op:
+            self.assertTrue(s.open_link('report'));op.assert_called_once_with(s.REPORT_URL)
+            with self.assertRaises(KeyError):s.open_link('https://other.invalid')
