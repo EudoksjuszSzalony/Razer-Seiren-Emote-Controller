@@ -53,3 +53,34 @@ class SupportTests(unittest.TestCase):
         with patch.object(s.webbrowser,'open',return_value=True) as op:
             self.assertTrue(s.open_link('report'));op.assert_called_once_with(s.REPORT_URL)
             with self.assertRaises(KeyError):s.open_link('https://other.invalid')
+
+    def test_native_zip_contains_required_files(self):
+        files={'system.json':{'os':'Windows'},'application.json':{'backend':'hid','connected':False,'playing':False}}
+        with tempfile.TemporaryDirectory() as d:
+            pem=Path(d)/'public.pem';pem.write_bytes(self.pem)
+            out=Path(d)/'report.usm.json'
+            env=s.prepare_native('Title','Description','',files,out,key_path=pem)
+            p=env['payload'];key=self.key.decrypt(base64.b64decode(p['key']),padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+            data=AESGCM(key).decrypt(base64.b64decode(p['nonce']),base64.b64decode(p['data']),f'USM1|seiren|{env["id"]}|{p["kid"]}'.encode())
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                self.assertEqual(set(z.namelist()),{'report.json',*files})
+                for name,value in files.items():self.assertEqual(json.loads(z.read(name)),value)
+            self.assertNotIn('Description',out.read_text())
+    def test_native_receipt_and_fixed_https(self):
+        from unittest.mock import MagicMock
+        envelope={'id':'test','kind':'report','payload':{}}
+        with patch('urllib.request.build_opener') as opener:
+            response=opener.return_value.open.return_value.__enter__.return_value
+            response.status=202;response.read.return_value=b'{"id":"test","status":"queued"}'
+            self.assertTrue(s.submit_native(envelope,'challenge')[0])
+            req=opener.return_value.open.call_args.args[0]
+            self.assertEqual(req.full_url,s.COMMUNITY_URL+'api/submit')
+            self.assertEqual(json.loads(req.data)['token'],'challenge')
+            response.read.return_value=b'{"id":"different","status":"queued"}'
+            self.assertFalse(s.submit_native(envelope,'challenge')[0])
+    def test_local_form_escapes_preview(self):
+        import support_native
+        page=support_native.form_page({'system.json':{'os':'<script>bad</script>'},'application.json':{}},draft={'description':'</textarea><script>bad</script>'})
+        self.assertIn('checked disabled',page)
+        self.assertIn('&lt;script&gt;bad&lt;/script&gt;',page)
+        self.assertNotIn('<script>bad</script>',page)
