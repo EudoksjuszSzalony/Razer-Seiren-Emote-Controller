@@ -1105,6 +1105,7 @@ class App:
 
     def exit(self,install_update=False):
         self._install_update=install_update
+        self._update_restart_tray=self.root.state()=='withdrawn'
         self.closing = True
         self._usb_generation += 1
         if getattr(self, 'usb_watch_after', None) is not None:

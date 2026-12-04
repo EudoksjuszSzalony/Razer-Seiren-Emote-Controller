@@ -104,7 +104,7 @@ DEFAULT_CONFIG = {
     'snake': False, 'backend': 'hid', 'last_emote': '',
     'animated_only': False, 'clear_on_exit': False,
     'animated_tray': False, 'streamer_import_attempted': False,
-    'update_check': True, 'update_install_exit': False,
+    'update_check': True, 'update_install_exit': False, 'update_restart': False,
 }
 
 
@@ -129,7 +129,7 @@ def read_config() -> dict:
             config[key] = DEFAULT_CONFIG[key]
     if config['backend'] not in ('hid', 'openrgb'):
         config['backend'] = 'hid'
-    for key in ('animated_only', 'clear_on_exit', 'animated_tray', 'streamer_import_attempted', 'update_check', 'update_install_exit'):
+    for key in ('animated_only', 'clear_on_exit', 'animated_tray', 'streamer_import_attempted', 'update_check', 'update_install_exit', 'update_restart'):
         if not isinstance(config.get(key), bool):
             config[key] = DEFAULT_CONFIG[key]
     return config

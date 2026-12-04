@@ -24,8 +24,9 @@ class Updates:
     def toggle(self,key):
         self.app.config[key]=not self.app.config[key]
         self.app._persist()
-        self.app.status.set(('Automatic update check' if key=='update_check' else 'Automatic installation on exit')+(': enabled' if self.app.config[key] else ': disabled'))
-        if self.app.config[key]:self.check()
+        labels={'update_check':'Automatic update check','update_install_exit':'Automatic installation on exit','update_restart':'Restart after automatic update'}
+        self.app.status.set(labels[key]+(': enabled' if self.app.config[key] else ': disabled'))
+        if key!='update_restart' and self.app.config[key]:self.check()
 
     def check(self,manual=False):
         if self.busy:
@@ -98,7 +99,11 @@ class Updates:
         try:
             signed=u.validate_manifest((d/u.MANIFEST).read_bytes(),(d/u.SIGNATURE).read_bytes(),u.current_version(),expected=m['version'])
             u.verify_file(d/signed['asset'],signed)
-            subprocess.Popen([str(d/'SECUpdateHelper.exe'),str(os.getpid()),str(Path(sys.executable).resolve().parent)],cwd=str(d),close_fds=True,env={**os.environ,'PYINSTALLER_RESET_ENVIRONMENT':'1'})
+            command=[str(d/'SECUpdateHelper.exe'),str(os.getpid()),str(Path(sys.executable).resolve().parent)]
+            if explicit or self.app.config.get('update_restart',False):
+                command.append('--restart')
+                if getattr(self.app,'_update_restart_tray',False):command.append('--tray')
+            subprocess.Popen(command,cwd=str(d),close_fds=True,env={**os.environ,'PYINSTALLER_RESET_ENVIRONMENT':'1'})
         except Exception:
             shutil.rmtree(d,ignore_errors=True)
 
