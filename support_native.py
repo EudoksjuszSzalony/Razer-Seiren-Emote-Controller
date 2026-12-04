@@ -34,7 +34,9 @@ def result_page(ok,message,ref):
 def run(snapshot):
     import webview
     files=support.diagnostic_files(snapshot)
+    webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER']=False
     closed=threading.Event()
+    finished=threading.Event()
     window=webview.create_window('Seiren Emote Controller — Report a bug',html=form_page(files),width=720,height=790,min_size=(490,480))
     window.events.closed+=closed.set
 
@@ -43,20 +45,26 @@ def run(snapshot):
         while not closed.wait(.25):
             if deadline is not None and time.monotonic()>deadline:return None
             try:
-                url=window.get_current_url()
-                if (url==CHALLENGE if remote else url is None):
-                    value=window.evaluate_js(expression)
+                if not window.events.loaded.is_set():continue
+                raw_url=window.get_current_url()
+                url=str(raw_url) if raw_url is not None else 'about:blank'
+                if (url==CHALLENGE if remote else url=='about:blank'):
+                    # run_js avoids eval, which the hosted page's CSP disallows.
+                    expected=CHALLENGE if remote else 'about:blank'
+                    value=window.run_js('location.href === '+json.dumps(expected)+' ? ('+expression+') : null')
                     if value is not None:return value
             except Exception:
                 if closed.is_set():return None
         return None
 
-    def work():
+    def workflow():
+        if window.gui.renderer!='edgechromium':
+            window.load_html(page('<h1>WebView2 required</h1><p>Install Microsoft Edge WebView2 Runtime, then reopen this report window. No report was sent.</p>'));return
         with tempfile.TemporaryDirectory(prefix='SEC-USM-') as tmp:
             path=Path(tmp)/'report.usm.json'
             draft={}
             while not closed.is_set():
-                raw=poll('window.usmAction || null')
+                raw=poll('(()=>{const a=window.usmAction || null;window.usmAction=null;return a;})()')
                 if not isinstance(raw,dict):return
                 draft={k:raw.get(k,'') for k in ('title','description','email')}
                 try:
@@ -75,8 +83,17 @@ def run(snapshot):
                 else:ok,message=False,'Security verification cancelled, failed or timed out.'
                 if closed.is_set():return
                 window.load_html(result_page(ok,message,envelope['id']))
-                action=poll('window.usmAction || null')
+                action=poll('(()=>{const a=window.usmAction || null;window.usmAction=null;return a;})()')
                 if action=='retry' and not ok:continue
                 if action=='close':window.destroy()
                 return
+    def work():
+        try:workflow()
+        except Exception:
+            if not closed.is_set():
+                try:window.load_html(page('<h1>Report unavailable</h1><p>Delivery was not confirmed. Close this window and inspect the support inbox before submitting again.</p>'))
+                except Exception:pass
+        finally:finished.set()
     webview.start(work,gui='edgechromium',private_mode=True,debug=False)
+    closed.set()
+    finished.wait(25)
