@@ -430,7 +430,7 @@ class App:
         self.scheduled = self.root.after(delay, self.advance_frame)
 
     def stop(self):
-        if self.current_file is not None and self.current_frames:
+        if getattr(self,'current_file',None) is not None and getattr(self,'current_frames',[]):
             self._diag_event('playback_stopped')
             self._diag_count('playback_stops')
         if self.scheduled is not None:
