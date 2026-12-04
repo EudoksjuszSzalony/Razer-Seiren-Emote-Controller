@@ -110,7 +110,7 @@ Click **Developer Tools** in the main window to reveal **Backend**, **Connect**,
 All local media and user settings are stored under `%LOCALAPPDATA%\SeirenEmoteController`. Media files are not uploaded. Private bug reports are sent only when you choose to submit them in **Help & Support**, with a preview of the included diagnostics.
 
 ### Software updates
-SEC checks for newer stable GitHub releases on startup. Use **Check for updates** in Help & Support or the tray to install a verified update now. Enable **Download and install updates on exit** to stage updates automatically and install on normal exit; **Restart after automatic update** is optional. Closing the window to the tray is not an exit. Updates preserve local settings and media. The updater verifies an Ed25519-signed manifest and the installer SHA-256 before execution. The initial updater-capable version must be installed manually. Developers: see [UPDATER.md](docs/UPDATER.md).
+SEC checks for newer stable GitHub releases at startup and once a day while running, including after waking from sleep if a check is overdue. An available update opens a confirmation dialog even in tray mode. Accept to download, verify, install and restart SEC; decline to continue normally. Use **Check for updates** in Help & Support or the tray to check manually. The **Check for updates at startup and daily** option disables automatic checks, not manual checks. Updates preserve local settings and media. The updater verifies an Ed25519-signed manifest and the installer SHA-256 before execution. Developers: see [UPDATER.md](docs/UPDATER.md).
 
 ---
 ## Why this project?

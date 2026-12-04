@@ -43,6 +43,16 @@ class ConfigurationTests(unittest.TestCase):
                                                bridge.inverse_transform(observed))
             self.assertEqual(corrected.tobytes(), image.tobytes())
 
+    def test_legacy_update_settings_are_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'config.json'
+            path.write_text('{"update_check":false,"update_install_exit":true,"update_restart":true}')
+            with patch.object(bridge, 'CONFIG', path), patch.object(bridge, 'ROOT', Path(temp)):
+                cfg = bridge.read_config()
+                self.assertIs(cfg['update_check'], False)
+                self.assertNotIn('update_install_exit', cfg)
+                self.assertNotIn('update_restart', cfg)
+
     def test_tray_startup_command(self):
         self.assertIn('--tray', launch_command())
 

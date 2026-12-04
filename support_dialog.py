@@ -16,9 +16,7 @@ def show_support(app):
         menu.add_command(label='Discard previous session diagnostics',command=lambda:discard_recovery(app))
     menu.add_separator()
     menu.add_command(label='Check for updates',command=lambda:app.updates.check(manual=True))
-    menu.add_command(label=('✓ ' if app.config['update_check'] else '')+'Check for updates at startup',command=lambda:app.updates.toggle('update_check'))
-    menu.add_command(label=('✓ ' if app.config['update_install_exit'] else '')+'Download and install updates on exit',command=lambda:app.updates.toggle('update_install_exit'))
-    menu.add_command(label=('✓ ' if app.config['update_restart'] else '')+'Restart after automatic update',command=lambda:app.updates.toggle('update_restart'))
+    menu.add_command(label=('✓ ' if app.config['update_check'] else '')+'Check for updates at startup and daily',command=lambda:app.updates.toggle('update_check'))
     menu.add_separator()
     for label,name in [('Ask a question / suggest a feature','community'),('Community discussions','discussions'),('Documentation','docs')]:
         menu.add_command(label=label,command=lambda n=name:support.open_link(n))
