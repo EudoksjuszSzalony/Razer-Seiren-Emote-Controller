@@ -22,6 +22,7 @@ from PIL import Image, ImageTk
 
 import seiren_emote_bridge as bridge
 from support_dialog import show_support
+from sec_telemetry import SessionTelemetry
 from emote_importer import APP_DIR, EMOTES_DIR, import_from_cache
 from media_library import import_user_media, media_signature
 from windows_integration import (Tray, autostart_enabled, set_autostart,
@@ -49,8 +50,14 @@ def diagonal_arrow_image() -> Image.Image:
 
 class App:
     def __init__(self, *, tray_only: bool = False):
+        self.telemetry = SessionTelemetry()
         configure_windows_app_identity()
         self.root = tk.Tk()
+        original_callback_error = self.root.report_callback_exception
+        def callback_error(exc_type,exc,tb):
+            self._diag_event('tk_callback_error',exc)
+            original_callback_error(exc_type,exc,tb)
+        self.root.report_callback_exception = callback_error
         apply_window_icon(self.root)
         self.root.title('Seiren Emote Controller v1.1.0')
         self.root.geometry('1110x790')
@@ -96,6 +103,7 @@ class App:
             self.tray.start()
         except Exception as exc:
             tray_ready = False
+            self._diag_event('tray_failed',exc)
             self.status.set('System tray unavailable: ' + str(exc))
             # If the tray cannot start, do not hide the only window.
             self.root.protocol('WM_DELETE_WINDOW', self.exit)
@@ -303,6 +311,14 @@ class App:
                      fg=GREEN if frames > 1 else '#8a9891', bg=SURFACE,
                      font=('Segoe UI', 8)).pack()
 
+    def _diag_event(self,code,exc=None):
+        telemetry=getattr(self,'telemetry',None)
+        if telemetry is not None: telemetry.record(code,exc)
+
+    def _diag_count(self,key):
+        telemetry=getattr(self,'telemetry',None)
+        if telemetry is not None: telemetry.count(key)
+
     def _update_connection_indicator(self):
         """Show the app's active backend handle, without extra USB polling."""
         connected = self.device is not None
@@ -316,17 +332,20 @@ class App:
             self.device, self.rgb_cls, self.client = bridge.connect_backend(self.backend.get())
             self._persist()
             self._update_connection_indicator()
+            self._diag_event('connect_ok')
             self.status.set(f'Connected: {self.backend.get().upper()} • Other Chroma devices remain in Synapse.')
             return True
         except Exception as exc:
             self.device = self.client = self.rgb_cls = None
             self._update_connection_indicator()
+            self._diag_event('connect_failed',exc)
             self.status.set('Could not connect to Seiren Emote: ' + str(exc))
             if not silent:
                 messagebox.showerror('Seiren Emote', str(exc) + '\n\nClose OpenRGB before using Direct HID on this microphone.')
             return False
 
     def _backend_changed(self, _event=None):
+        self._diag_event('backend_changed')
         self.stop()
         self._disconnect()
         self._usb_generation += 1
@@ -357,6 +376,7 @@ class App:
         try:
             self.current_frames = list(bridge.get_frames(file))
         except (OSError, ValueError) as exc:
+            self._diag_event('media_decode_failed',exc)
             self.status.set('Could not open GIF: ' + str(exc))
             if not silent:
                 messagebox.showerror('GIF Error', str(exc))
@@ -368,6 +388,8 @@ class App:
         self.frame_index, self.last_values = 0, None
         self.config['last_emote'] = file.name
         self._persist()
+        self._diag_event('playback_started')
+        self._diag_count('playback_starts')
         self.status.set('Playing: ' + file.name)
         self.advance_frame()
         return True
@@ -382,8 +404,11 @@ class App:
                                                 self.config['transform'], self.config.get('snake', False))
             if values != self.last_values:
                 self.device.set_colors([self.rgb_cls(*rgb) for rgb in values], fast=True)
+                self._diag_count('transfers_ok')
                 self.last_values = values
         except Exception as exc:
+            self._diag_event('frame_transfer_failed',exc)
+            self._diag_count('transfer_failures')
             if self.backend.get() == 'hid' and self.current_file:
                 self._reconnect_target = self.current_file
             self.stop()
@@ -394,6 +419,7 @@ class App:
         image = frame.resize((80, 80), Image.Resampling.NEAREST)
         self.preview_photo = ImageTk.PhotoImage(image, master=self.root)
         self.preview.configure(image=self.preview_photo)
+        self._diag_count('frames_rendered')
         if self.config.get('animated_tray', False):
             try:
                 self.tray.publish_frame(frame)
@@ -404,6 +430,9 @@ class App:
         self.scheduled = self.root.after(delay, self.advance_frame)
 
     def stop(self):
+        if self.current_file is not None and self.current_frames:
+            self._diag_event('playback_stopped')
+            self._diag_count('playback_stops')
         if self.scheduled is not None:
             self.root.after_cancel(self.scheduled)
             self.scheduled = None
@@ -430,7 +459,8 @@ class App:
                                 d.get('usage') == USAGE
                                 for d in hid.enumerate(VID, PID))
                     self.queue.put(('usb_presence', found))
-                except Exception:
+                except Exception as exc:
+                    self._diag_event('usb_presence_error',exc)
                     self.queue.put(('usb_presence', None))
             threading.Thread(target=probe, daemon=True, name='SeirenUSBPresence').start()
         self.usb_watch_after = self.root.after(2000, self._poll_usb_presence)
@@ -441,6 +471,7 @@ class App:
             return
         if not present:
             if self.device is not None:
+                self._diag_event('usb_unplugged')
                 if self.current_file is not None:
                     self._reconnect_target = self.current_file
                 self.stop()
@@ -458,12 +489,14 @@ class App:
         self._usb_generation += 1
         generation = self._usb_generation
         self._next_usb_connect = time.monotonic() + 3.0
+        self._diag_event('usb_reconnect_attempt')
 
         def reconnect():
             try:
                 result = bridge.connect_backend('hid')
                 failure = None
             except Exception as exc:
+                self._diag_event('usb_reconnect_failed',exc)
                 result, failure = None, str(exc)
             self.queue.put(('usb_reconnect', generation, result, failure))
         threading.Thread(target=reconnect, daemon=True, name='SeirenUSBReconnect').start()
@@ -486,6 +519,7 @@ class App:
             self.status.set('Microphone detected; reconnecting when ready...')
             return
         self.device, self.rgb_cls, self.client = result
+        self._diag_event('usb_reconnect_ok')
         self._update_connection_indicator()
         target = self._reconnect_target
         if target is None:
