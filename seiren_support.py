@@ -14,7 +14,9 @@ REPORT_URL=COMMUNITY_URL+'report'
 DISCUSSIONS_URL='https://github.com/EudoksjuszSzalony/Razer-Seiren-Emote-Controller/discussions'
 DOCS_URL='https://github.com/EudoksjuszSzalony/Razer-Seiren-Emote-Controller#quick-start'
 PUBLIC_KEY=Path(__file__).resolve().with_name('support_public.pem')
-APP_VERSION='1.1.0+support-dev'
+import sys
+from sec_update import current_version
+APP_VERSION=current_version()+('' if getattr(sys,'frozen',False) else '+support-dev')
 
 def diagnostic_snapshot(*, backend, connected, playing):
     """Only passive, allowlisted values. No paths, hardware queries or raw logs."""

@@ -12,6 +12,11 @@ def show_support(app):
     # A menu is not an additional dialog; Report a bug opens the single editor.
     menu=tk.Menu(app.root,tearoff=False)
     menu.add_command(label='Report a bug',command=lambda:launch_report(app))
+    menu.add_separator()
+    menu.add_command(label='Check for updates',command=lambda:app.updates.check(manual=True))
+    menu.add_command(label=('✓ ' if app.config['update_check'] else '')+'Check for updates at startup',command=lambda:app.updates.toggle('update_check'))
+    menu.add_command(label=('✓ ' if app.config['update_install_exit'] else '')+'Download and install updates on exit',command=lambda:app.updates.toggle('update_install_exit'))
+    menu.add_separator()
     for label,name in [('Ask a question / suggest a feature','community'),('Community discussions','discussions'),('Documentation','docs')]:
         menu.add_command(label=label,command=lambda n=name:support.open_link(n))
     try: menu.tk_popup(app.root.winfo_pointerx(),app.root.winfo_pointery())

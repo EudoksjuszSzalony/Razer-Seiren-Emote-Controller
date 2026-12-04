@@ -23,6 +23,8 @@ from PIL import Image, ImageTk
 import seiren_emote_bridge as bridge
 from support_dialog import show_support
 from sec_telemetry import SessionTelemetry
+import sec_update
+from sec_update_ui import Updates, app_mutex
 from emote_importer import APP_DIR, EMOTES_DIR, import_from_cache
 from media_library import import_user_media, media_signature
 from windows_integration import (Tray, autostart_enabled, set_autostart,
@@ -59,11 +61,13 @@ class App:
             original_callback_error(exc_type,exc,tb)
         self.root.report_callback_exception = callback_error
         apply_window_icon(self.root)
-        self.root.title('Seiren Emote Controller v1.1.0')
+        self.root.title('Seiren Emote Controller v'+sec_update.current_version())
         self.root.geometry('1110x790')
         self.root.minsize(760, 540)
         self.root.configure(bg=BG)
         self.config = bridge.read_config()
+        self.updates = Updates(self)
+        self._install_update = False
         EMOTES_DIR.mkdir(parents=True, exist_ok=True)
         self.files = self._all_emote_files()
         self._media_snapshot = media_signature(EMOTES_DIR)
@@ -119,6 +123,7 @@ class App:
         # Defer until widgets, the tray, and the Tk event loop are initialized.
         self.root.after(600, self._restore_last_emote)
         self.root.after(1200, self._maybe_first_run_import)
+        if self.config['update_check']: self.root.after(3000,self.updates.check)
 
     @staticmethod
     def _all_emote_files():
@@ -1047,6 +1052,10 @@ class App:
                     self._on_usb_presence(*cmd[1:])
                 elif isinstance(cmd, tuple) and cmd[0] == 'usb_reconnect':
                     self._on_usb_reconnect(*cmd[1:])
+                elif isinstance(cmd,tuple) and cmd[0]=='update_checked':
+                    self.updates.checked(*cmd[1:])
+                elif isinstance(cmd,tuple) and cmd[0]=='update_staged':
+                    self.updates.staged(*cmd[1:])
                 elif cmd == 'open':
                     self.show()
                 elif cmd == 'toggle_autostart':
@@ -1092,7 +1101,8 @@ class App:
         self._persist()
         self.root.withdraw()
 
-    def exit(self):
+    def exit(self,install_update=False):
+        self._install_update=install_update
         self.closing = True
         self._usb_generation += 1
         if getattr(self, 'usb_watch_after', None) is not None:
@@ -1130,6 +1140,7 @@ class App:
 
     def run(self):
         self.root.mainloop()
+        if getattr(self,'closing',False): self.updates.launch_after_exit(self._install_update)
 
 
 def main():
@@ -1138,6 +1149,7 @@ def main():
     p.add_argument('--support-report',nargs=3,metavar=('BACKEND','CONNECTED','PLAYING'))
     p.add_argument('--support-report-stdin',action='store_true',help=argparse.SUPPRESS)
     args = p.parse_args()
+    mutex=app_mutex()
     if args.support_report or args.support_report_stdin:
         from support_native import run
         from seiren_support import diagnostic_snapshot
