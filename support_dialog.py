@@ -1,10 +1,12 @@
 """Launch a single SEC report window in its own GUI process (no second HID client)."""
 import subprocess
+import threading
 import sys
 import tkinter as tk
 from tkinter import messagebox
 from pathlib import Path
 import seiren_support as support
+import support_ipc
 
 def show_support(app):
     # A menu is not an additional dialog; Report a bug opens the single editor.
@@ -22,6 +24,15 @@ def launch_report(app):
         playing=bool(app.current_frames and app.scheduled is not None))
     command=[sys.executable]
     if not getattr(sys,'frozen',False): command.append(str(Path(__file__).with_name('seiren_emote_gui.py')))
-    command+=['--support-report',snapshot['backend'],str(int(snapshot['connected'])),str(int(snapshot['playing']))]
-    try: app._support_process=subprocess.Popen(command)
-    except OSError:messagebox.showerror('Report a bug','Could not open the support window.',parent=app.root)
+    command+=['--support-report-stdin']
+    try:
+        payload=support_ipc.encode(snapshot,app.telemetry.snapshot())
+        process=subprocess.Popen(command,stdin=subprocess.PIPE)
+        app._support_process=process
+        def deliver():
+            try:
+                with process.stdin as pipe:pipe.write(payload)
+            except OSError:pass
+        threading.Thread(target=deliver,daemon=True,name='SEC-SupportSnapshot').start()
+    except (OSError,ValueError):
+        messagebox.showerror('Report a bug','Could not open the support window.',parent=app.root)

@@ -23,7 +23,7 @@ def form_page(files,error='',draft=None):
         +'<label for="description">Description / steps to reproduce</label><textarea id="description" maxlength="8000">'+esc(draft.get('description',''))+'</textarea>'
         +'<label for="email">Contact email (optional)</label><input id="email" maxlength="254" value="'+esc(draft.get('email',''))+'">'
         +'<fieldset><legend>Included diagnostic files</legend>'+attachments+'</fieldset>'
-        +'<small>These two files are required for a diagnostic report. Do not enter passwords or secrets. By clicking Send, you consent to sending the description and listed files after security verification.</small><p><button id="send">Send report</button></p>'
+        +'<small>The listed files are required for this diagnostic report. Do not enter passwords or secrets. By clicking Send, you consent to sending the description and listed files after security verification.</small><p><button id="send">Send report</button></p>'
         +"""<script>window.usmAction=null;document.getElementById('send').onclick=()=>{const v=id=>document.getElementById(id).value;const title=v('title'),description=v('description'),email=v('email');if(!title.trim()||!description.trim()){document.getElementById('title').focus();return;}window.usmAction={title,description,email};document.getElementById('send').disabled=true;};</script>""")
 
 def result_page(ok,message,ref):
@@ -31,9 +31,9 @@ def result_page(ok,message,ref):
         +('' if ok else '<button onclick="window.usmAction=\'retry\';this.disabled=true">Retry verification and send</button> ')
         +'<button onclick="window.usmAction=\'close\'">Close</button><script>window.usmAction=null;</script>')
 
-def run(snapshot):
+def run(snapshot,telemetry=None):
     import webview
-    files=support.diagnostic_files(snapshot)
+    files=support.diagnostic_files(snapshot,telemetry)
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER']=False
     closed=threading.Event()
     finished=threading.Event()

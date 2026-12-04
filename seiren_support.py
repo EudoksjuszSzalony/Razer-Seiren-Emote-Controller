@@ -7,6 +7,7 @@ from pathlib import Path
 import webbrowser
 import usm_support
 import truststore
+import sec_telemetry_schema as telemetry_schema
 
 COMMUNITY_URL='https://unifiedsupportmanager.adekdj74.workers.dev/'
 REPORT_URL=COMMUNITY_URL+'report'
@@ -44,12 +45,16 @@ def open_link(name):
     return webbrowser.open(urls[name])
 
 
-def diagnostic_files(snapshot):
-    return {'system.json':usm_support.collect_system(),
+def diagnostic_files(snapshot,telemetry=None):
+    files={'system.json':usm_support.collect_system(),
             'application.json':diagnostic_snapshot(**snapshot)}
+    if telemetry is not None:files.update(telemetry_schema.validate_telemetry(telemetry))
+    return files
 
 def prepare_native(title,description,email,files,path,*,key_path=PUBLIC_KEY):
-    if set(files)!={'system.json','application.json'}: raise ValueError('Required diagnostics missing')
+    base={'system.json','application.json'}
+    if set(files) not in (base,base|telemetry_schema.TELEMETRY_FILES): raise ValueError('Required diagnostics missing')
+    if set(files)!=base:telemetry_schema.validate_telemetry({name:files[name] for name in telemetry_schema.TELEMETRY_FILES})
     report=usm_support.build_report(title=title,description=description,app_version=APP_VERSION,email=email)
     pem=Path(key_path).read_bytes()
     if len(pem)>8192: raise ValueError('Invalid support public key')

@@ -1136,12 +1136,19 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--tray', action='store_true', help='Start hidden with tray icon and last emote')
     p.add_argument('--support-report',nargs=3,metavar=('BACKEND','CONNECTED','PLAYING'))
+    p.add_argument('--support-report-stdin',action='store_true',help=argparse.SUPPRESS)
     args = p.parse_args()
-    if args.support_report:
+    if args.support_report or args.support_report_stdin:
         from support_native import run
         from seiren_support import diagnostic_snapshot
-        backend,connected,playing=args.support_report
-        try: run(diagnostic_snapshot(backend=backend,connected=connected=='1',playing=playing=='1'))
+        try:
+            if args.support_report_stdin:
+                from support_ipc import read_stdin
+                snapshot=read_stdin()
+                run(snapshot['application'],snapshot['telemetry'])
+            else:
+                backend,connected,playing=args.support_report
+                run(diagnostic_snapshot(backend=backend,connected=connected=='1',playing=playing=='1'))
         except Exception:
             root=tk.Tk();root.withdraw();messagebox.showerror('Report a bug','Support window unavailable. Install Microsoft Edge WebView2 Runtime and retry.',parent=root);root.destroy()
         return
