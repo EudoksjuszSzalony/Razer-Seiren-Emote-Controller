@@ -1,0 +1,6 @@
+# Optional development UI only. Keep requirements.txt and the 1.2.1 installer unchanged.
+-r requirements.txt
+# Essentials carries Quick/Controls/Widgets; Addons supplies SVG support.
+# Avoid PySide6 metapackage's unrelated WebEngine and PDF downloads.
+PySide6-Essentials>=6.8,<7
+PySide6-Addons>=6.8,<7
