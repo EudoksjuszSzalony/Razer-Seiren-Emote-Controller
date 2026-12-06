@@ -5,30 +5,31 @@ import "../theme" as Studio
 
 MenuItem {
     id: control
-    implicitHeight: 36
+    implicitHeight: 38
     implicitWidth: 176
     leftPadding: 12
-    rightPadding: 10
+    rightPadding: 12
     hoverEnabled: true
     font.family: Studio.Theme.fontFamily
+
+    // The Basic style supplies its own checkable indicator. Keeping it would
+    // draw a second tick on top of our content (seen in build 1.2.1-1).
+    indicator: Item {
+        objectName: "suppressedNativeMenuIndicator"
+        visible: false
+        implicitWidth: 0
+        implicitHeight: 0
+    }
 
     background: Rectangle {
         radius: 6
         color: control.enabled && (control.highlighted || control.hovered)
-             ? Studio.Theme.hover : "transparent"
-        Rectangle {
-            visible: control.checked
-            width: 3
-            radius: 2
-            color: Studio.Theme.accent
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-        }
+             ? Studio.Theme.hover
+             : control.checked ? Studio.Theme.surface : "transparent"
     }
 
     contentItem: RowLayout {
-        spacing: 8
+        spacing: 10
         Text {
             text: control.text
             color: !control.enabled ? Studio.Theme.subdued
@@ -40,13 +41,14 @@ MenuItem {
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
-        Text {
+        Image {
+            objectName: "menuSelectedCheckmark"
             visible: control.checkable && control.checked
-            text: "✓"
-            color: Studio.Theme.accent
-            font.family: Studio.Theme.fontFamily
-            font.pixelSize: 12
-            font.weight: Font.Bold
+            source: Qt.resolvedUrl("../assets/icons/check.svg")
+            sourceSize.width: 16
+            sourceSize.height: 16
+            Layout.preferredWidth: 16
+            Layout.preferredHeight: 16
         }
     }
 }

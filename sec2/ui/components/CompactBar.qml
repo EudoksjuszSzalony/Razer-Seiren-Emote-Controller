@@ -131,7 +131,8 @@ Rectangle {
 
         PreviewButton {
             objectName: "previewDeviceButton"
-            Layout.preferredWidth: 112
+            Layout.preferredWidth: 152
+            Layout.minimumWidth: 152
             onClicked: root.previewRequested()
         }
     }

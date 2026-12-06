@@ -186,6 +186,12 @@ def main(argv=None):
                 assert bool(drawer.property("visible"))
                 assert QMetaObject.invokeMethod(root, "collapseDevicePreview")
 
+                preview_button = root.findChild(QObject, "previewDeviceButton")
+                assert preview_button is not None
+                # A 44 DIP hit target and enough width for icon + two labels.
+                assert float(preview_button.property("width")) >= 150
+                assert float(preview_button.property("height")) >= 40
+
                 # Opening actual popups exercises the custom Basic-style
                 # menu delegates, not just their presence in the QML tree.
                 for name in ("libraryActionsMenu", "sortStudioMenu",
@@ -195,6 +201,17 @@ def main(argv=None):
                     assert QMetaObject.invokeMethod(menu, "open"), name
                     app.processEvents()
                     assert bool(menu.property("visible")), name
+                    # Checkable MenuItems must suppress the Basic default
+                    # indicator; only StudioMenuItem's own tick may appear.
+                    if name != "libraryActionsMenu":
+                        indicators = menu.findChildren(
+                            QObject, "suppressedNativeMenuIndicator"
+                        )
+                        assert indicators, (name, "no custom indicator")
+                        assert all(not bool(i.property("visible")) for i in indicators)
+                        ticks = menu.findChildren(QObject, "menuSelectedCheckmark")
+                        assert len(ticks) == 3, (name, len(ticks))
+                        assert sum(bool(t.property("visible")) for t in ticks) == 1, name
                     assert QMetaObject.invokeMethod(menu, "close"), name
                     app.processEvents()
             except (AssertionError, TypeError, ValueError, RuntimeError) as error:
