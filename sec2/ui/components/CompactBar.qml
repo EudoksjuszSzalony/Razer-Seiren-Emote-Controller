@@ -48,9 +48,7 @@ Rectangle {
                 Layout.fillWidth: true
             }
             Text {
-                text: studioState.previewName !== ""
-                      ? "Preview: " + studioState.previewName
-                      : "○  UI preview · HID inactive"
+                text: studioState.playing ? studioState.nowPlaying : studioState.deviceStatus
                 color: studioState.previewName !== ""
                        ? Studio.Theme.secondaryText : Studio.Theme.warning
                 font.family: Studio.Theme.fontFamily

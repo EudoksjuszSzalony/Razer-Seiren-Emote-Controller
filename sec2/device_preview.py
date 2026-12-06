@@ -30,6 +30,14 @@ def _selected_frame(path: Path) -> tuple[Image.Image, int]:
         return image.convert("RGBA"), count
 
 
+def frame_colors(frame, brightness, transform):
+    oriented = bridge.transform_frame(frame, transform)
+    baseline = bridge.display_transform("Down", True)
+    oriented = bridge.transform_frame(oriented, bridge.inverse_transform(baseline))
+    values = bridge.rgb_image_to_values(oriented, brightness ** (1 / 2.2), "normal", False)
+    return tuple(f"#{r:02X}{g:02X}{b:02X}" for r, g, b in values)
+
+
 def render_preview(path: Path, *, brightness: float, transform: str) -> PreviewFrame:
     """Return 64 physical-grid colors after current brightness/orientation.
 
@@ -37,10 +45,7 @@ def render_preview(path: Path, *, brightness: float, transform: str) -> PreviewF
     The visual grid represents physical LED coordinates, not flattened HID order.
     """
     frame, count = _selected_frame(Path(path))
-    values = bridge.rgb_image_to_values(
-        frame, brightness=brightness, transform=transform, snake=False
-    )
-    colors = tuple(f"#{red:02X}{green:02X}{blue:02X}" for red, green, blue in values)
+    colors = frame_colors(frame, brightness, transform)
     if len(colors) != 64:
         raise ValueError(f"Expected 64 preview pixels, got {len(colors)}")
     return PreviewFrame(Path(path).name, count, colors)

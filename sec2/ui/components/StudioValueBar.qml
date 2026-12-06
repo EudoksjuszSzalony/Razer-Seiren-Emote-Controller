@@ -1,42 +1,34 @@
 import QtQuick
+import QtQuick.Controls
 import "../theme" as Studio
 
-Item {
+Slider {
     id: root
-    property real value: 0.0
     property real minimum: 0.0
     property real maximum: 1.0
-
-    implicitHeight: 16
-
-    readonly property real fraction: maximum <= minimum ? 0
-        : Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)))
-
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+    from: minimum
+    to: maximum
+    implicitHeight: 22
+    background: Rectangle {
+        x: root.leftPadding
+        y: root.height / 2 - 2
+        width: root.availableWidth
         height: 4
         radius: 2
         color: Studio.Theme.inactive
-
         Rectangle {
-            width: parent.width * root.fraction
-            height: parent.height
-            radius: parent.radius
+            width: root.visualPosition * parent.width
+            height: 4
+            radius: 2
             color: Studio.Theme.accent
         }
     }
-
-    Rectangle {
+    handle: Rectangle {
+        x: root.leftPadding + root.visualPosition * (root.availableWidth - width)
+        y: root.height / 2 - height / 2
         width: 12
         height: 12
         radius: 6
-        x: Math.max(0, Math.min(root.width - width,
-            root.fraction * root.width - width / 2))
-        anchors.verticalCenter: parent.verticalCenter
         color: Studio.Theme.primaryText
-        border.width: 2
-        border.color: Studio.Theme.background
     }
 }

@@ -20,11 +20,11 @@ class DevicePreviewTests(unittest.TestCase):
         path = self.folder / "Corners.png"
         image.save(path)
 
-        preview = render_preview(path, brightness=0.5, transform="normal")
+        preview = render_preview(path, brightness=0.5, transform="flip_v")
         self.assertEqual(preview.frame_count, 1)
         self.assertEqual(len(preview.colors), 64)
-        self.assertEqual(preview.colors[0], "#800000")
-        self.assertEqual(preview.colors[-1], "#008000")
+        self.assertEqual(preview.colors[0], "#BA0000")
+        self.assertEqual(preview.colors[-1], "#00BA00")
 
     def test_orientation_matches_existing_backend_transform(self):
         image = Image.new("RGB", (8, 8), (0, 0, 0))
@@ -34,8 +34,8 @@ class DevicePreviewTests(unittest.TestCase):
         image.save(path)
 
         preview = render_preview(path, brightness=1.0, transform="rotate180")
-        self.assertEqual(preview.colors[0], "#00FF00")
-        self.assertEqual(preview.colors[-1], "#FF0000")
+        self.assertEqual(preview.colors[7], "#FF0000")
+        self.assertEqual(preview.colors[56], "#00FF00")
 
     def test_animated_preview_matches_library_second_frame_policy(self):
         first = Image.new("RGB", (8, 8), (255, 0, 0))

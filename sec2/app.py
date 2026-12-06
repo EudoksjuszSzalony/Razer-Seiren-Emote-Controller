@@ -1,4 +1,4 @@
-"""Isolated SEC 2.0 QML preview. Does not initialize HID, tray or the updater."""
+"""SEC 2.0 QML preview with device playback; tray and updater remain legacy."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,7 @@ from emote_importer import EMOTES_DIR
 from media_library import import_user_media
 from sec2.build_version import preview_version
 from sec2.device_preview import PreviewDecodeWorker
+from sec2.playback import PlaybackWorker
 from sec2.models import EmoteFilterModel, EmoteLibraryModel
 from sec2.thumbnail_provider import EmoteThumbnailProvider
 
@@ -29,11 +30,18 @@ class StudioState(QObject):
     statusChanged = Signal()
     previewChanged = Signal()
 
-    def __init__(self, model: EmoteLibraryModel):
+    def __init__(self, model: EmoteLibraryModel, smoke=False):
         super().__init__()
         self._model = model
         self._status = "Library ready"
         config = bridge.read_config()
+        self._config = config
+        self._playback = None
+        self._path = None
+        self._generation = 0
+        self._device_status = "Preview only"
+        self._playing = False
+        self._now_playing = ""
         self._brightness_value = float(config["brightness"])
         self._speed_value = float(config["speed"])
         self._transform = config["transform"]
@@ -56,6 +64,91 @@ class StudioState(QObject):
             self._version = "development"
             self._preview_version = "development"
 
+        if not smoke:
+            self._playback = PlaybackWorker(config)
+            self._playback.start()
+            self._poll = QTimer(self)
+            self._poll.timeout.connect(self._pollPlayback)
+            self._poll.start(50)
+            last = config.get("last_emote")
+            if last:
+                QTimer.singleShot(0, lambda: self.selectPreview(Path(last).name))
+
+    @Property(str, notify=statusChanged)
+    def deviceStatus(self):
+        return self._device_status
+
+    @Property(bool, notify=statusChanged)
+    def playing(self):
+        return self._playing
+
+    @Property(str, notify=statusChanged)
+    def nowPlaying(self):
+        return self._now_playing
+
+    @Slot()
+    def _pollPlayback(self):
+        with self._playback.lock:
+            status, playing, name, colors, count = self._playback.snapshot
+        if (status, playing, name) != (self._device_status, self._playing, self._now_playing):
+            self._device_status, self._playing, self._now_playing = status, playing, name
+            self.statusChanged.emit()
+        if playing and (colors != self._preview_colors or self._preview_status != "Live playback"):
+            self._preview_colors = colors
+            self._preview_frames = count
+            self._preview_ready = True
+            self._preview_status = "Live playback"
+            self.previewChanged.emit()
+
+    def _submit(self):
+        if self._playback:
+            self._playback.submit(self._path, self._generation, self._config)
+
+    def _save(self):
+        if self._playback:
+            try:
+                bridge.save_config(self._config)
+            except OSError:
+                self._status = "Could not save settings"
+        self.statusChanged.emit()
+
+    @Slot(float)
+    def setBrightness(self, value):
+        self._brightness_value = self._config["brightness"] = min(1., max(.1, value))
+        self._brightness = f"{round(self._brightness_value * 100)}%"
+        self._submit()
+        self._save()
+
+    @Slot(float)
+    def setSpeed(self, value):
+        self._speed_value = self._config["speed"] = min(3., max(.25, value))
+        self._speed = f"{self._speed_value:.2f}×"
+        self._submit()
+        self._save()
+
+    @Slot(str, bool)
+    def setOrientation(self, direction, mirror):
+        self._transform = self._config["transform"] = bridge.display_transform(direction, mirror)
+        self._orientation = direction + (" · Mirrored" if mirror else "")
+        self._submit()
+        self._save()
+
+    @Slot()
+    def stopPlayback(self):
+        self._path = None
+        self._generation += 1
+        self._preview_generation += 1
+        self._config["last_emote"] = ""
+        self._preview_colors = ["#000000"] * 64
+        self._preview_name = ""
+        self._preview_file = ""
+        self._preview_frames = 0
+        self._preview_status = "Stopped"
+        self._preview_ready = False
+        self._submit()
+        self._save()
+        self.previewChanged.emit()
+
     @Property(str, constant=True)
     def version(self):
         return self._version
@@ -64,23 +157,23 @@ class StudioState(QObject):
     def previewVersion(self):
         return self._preview_version
 
-    @Property(str, constant=True)
+    @Property(str, notify=statusChanged)
     def brightnessText(self):
         return self._brightness
 
-    @Property(float, constant=True)
+    @Property(float, notify=statusChanged)
     def brightnessValue(self):
         return self._brightness_value
 
-    @Property(str, constant=True)
+    @Property(str, notify=statusChanged)
     def speedText(self):
         return self._speed
 
-    @Property(float, constant=True)
+    @Property(float, notify=statusChanged)
     def speedValue(self):
         return self._speed_value
 
-    @Property(str, constant=True)
+    @Property(str, notify=statusChanged)
     def orientationText(self):
         return self._orientation
 
@@ -121,6 +214,11 @@ class StudioState(QObject):
             self.previewChanged.emit()
             return
 
+        self._path = entry.path
+        self._generation += 1
+        self._config["last_emote"] = entry.path.name
+        self._submit()
+        self._save()
         self._preview_generation += 1
         generation = self._preview_generation
         for worker in tuple(self._preview_workers):
@@ -149,6 +247,8 @@ class StudioState(QObject):
     @Slot(int, object)
     def _applyPreviewFrame(self, generation, frame):
         if generation != self._preview_generation:
+            return
+        if self._playing:
             return
         self._preview_frames = frame.frame_count
         self._preview_colors = list(frame.colors)
@@ -179,6 +279,9 @@ class StudioState(QObject):
 
     @Slot()
     def shutdown(self):
+        if self._playback:
+            self._poll.stop()
+            self._playback.close()
         self._preview_generation += 1
         for worker in tuple(self._preview_workers):
             worker.requestInterruption()
@@ -226,7 +329,7 @@ def main(argv=None):
     # Parent bridges to QApplication so QML bindings outlive the QQmlEngine.
     model = EmoteLibraryModel(EMOTES_DIR, parent=app)
     filtered = EmoteFilterModel(model, parent=app)
-    state = StudioState(model)
+    state = StudioState(model, smoke=args.smoke)
     state.setParent(app)
     app.aboutToQuit.connect(state.shutdown)
     app.aboutToQuit.connect(model.shutdown)

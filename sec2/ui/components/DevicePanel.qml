@@ -48,7 +48,7 @@ Rectangle {
                 }
             }
             Text {
-                text: "○  Device connection not started"
+                text: studioState.deviceStatus
                 color: Studio.Theme.warning
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 10
@@ -83,14 +83,13 @@ Rectangle {
                 color: Studio.Theme.border
             }
             Text {
-                text: "S E L E C T E D   P R E V I E W"
+                text: "N O W   P L A Y I N G"
                 color: Studio.Theme.secondaryText
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 9
             }
             Text {
-                text: studioState.previewName !== ""
-                      ? studioState.previewName : "Select an emote"
+                text: studioState.playing ? studioState.nowPlaying : "Not playing"
                 color: Studio.Theme.primaryText
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 12
@@ -108,7 +107,7 @@ Rectangle {
                 Layout.fillWidth: true
             }
             Text {
-                text: "UI PREVIEW · NOT PLAYING · HID INACTIVE"
+                text: studioState.playing ? "LIVE · HID PLAYBACK" : "OFFLINE PREVIEW"
                 color: Studio.Theme.subdued
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 8
@@ -136,6 +135,7 @@ Rectangle {
                 value: studioState.brightnessValue
                 minimum: 0.1
                 maximum: 1.0
+                onMoved: studioState.setBrightness(value)
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -158,38 +158,30 @@ Rectangle {
                 value: studioState.speedValue
                 minimum: 0.25
                 maximum: 3.0
+                onMoved: studioState.setSpeed(value)
             }
-            Rectangle {
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 37
-                radius: 7
-                color: Studio.Theme.surface
-                border.color: Studio.Theme.border
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 9
-                    Text {
-                        text: "Display orientation"
-                        color: Studio.Theme.primaryText
-                        font.family: Studio.Theme.fontFamily
-                        font.pixelSize: 11
-                    }
-                    Item { Layout.fillWidth: true }
-                    Text {
-                        text: studioState.orientationText
-                        color: Studio.Theme.secondaryText
-                        font.family: Studio.Theme.fontFamily
-                        font.pixelSize: 11
-                    }
+                ComboBox {
+                    id: direction
+                    Layout.fillWidth: true
+                    model: ["Up", "Right", "Down", "Left"]
+                    currentIndex: model.indexOf(studioState.orientationText.split(" ")[0])
+                    onActivated: studioState.setOrientation(currentText, mirror.checked)
+                }
+                CheckBox {
+                    id: mirror
+                    text: "Mirror"
+                    checked: studioState.orientationText.indexOf("Mirrored") >= 0
+                    onToggled: studioState.setOrientation(direction.currentText, checked)
                 }
             }
             StudioButton {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 text: "■  Stop playback"
-                enabled: false
-                ToolTip.visible: hovered
-                ToolTip.text: "Available after HID integration"
+                enabled: studioState.previewName !== ""
+                onClicked: studioState.stopPlayback()
             }
             Text {
                 Layout.fillWidth: true
