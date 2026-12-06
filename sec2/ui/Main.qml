@@ -34,6 +34,15 @@ ApplicationWindow {
             devicePanelOpen = false
     }
 
+    onClosing: function(close) {
+        if (studioServices.hideOnClose) {
+            close.accepted = false
+            root.hide()
+        } else {
+            studioServices.quit()
+        }
+    }
+
     onCompactDeviceChanged: {
         if (!compactDevice)
             previewDrawer.close()
@@ -67,10 +76,20 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 visible: root.currentPage === "library"
             }
+            SettingsPage {
+                objectName: "settingsPage"
+                Layout.fillWidth: true; Layout.fillHeight: true
+                visible: root.currentPage === "settings"
+            }
+            SupportPage {
+                objectName: "supportPage"
+                Layout.fillWidth: true; Layout.fillHeight: true
+                visible: root.currentPage === "support"
+            }
             PlaceholderPage {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: root.currentPage !== "library"
+                visible: root.currentPage === "streaming" || root.currentPage === "devices"
                 heading: root.currentPage === "streaming" ? "Streaming"
                        : root.currentPage === "devices" ? "Devices"
                        : root.currentPage === "settings" ? "Settings" : "Help & Support"

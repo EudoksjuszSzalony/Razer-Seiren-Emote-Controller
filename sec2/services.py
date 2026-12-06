@@ -1,0 +1,260 @@
+"""Qt adapters for existing SEC lifecycle, support and update services."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import queue
+import subprocess
+import sys
+import threading
+import time
+
+from PySide6.QtCore import QObject, Property, Signal, Slot, QTimer
+from PySide6.QtGui import QIcon, QImage, QPixmap
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QMessageBox
+
+import sec_update
+import seiren_support
+import support_ipc
+from windows_integration import autostart_enabled, set_autostart, tray_image
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECK_INTERVAL = 86400
+
+
+def preview_autostart_command():
+    python = Path(sys.executable)
+    if python.stem.lower() == "python" and python.with_name("pythonw.exe").exists():
+        python = python.with_name("pythonw.exe")
+    return subprocess.list2cmdline([str(python), str(ROOT / "sec2_preview.py"), "--tray"])
+
+
+def icon_from_image(image):
+    rgba = image.convert("RGBA")
+    qimage = QImage(rgba.tobytes(), rgba.width, rgba.height,
+                    rgba.width * 4, QImage.Format.Format_RGBA8888).copy()
+    return QIcon(QPixmap.fromImage(qimage))
+
+
+class StudioServices(QObject):
+    changed = Signal()
+
+    def __init__(self, state, app, smoke=False):
+        super().__init__(app)
+        self.state = state
+        self.app = app
+        self.smoke = smoke
+        self.window = None
+        self.tray = None
+        self.menu = None
+        self.quitting = False
+        self.support_process = None
+        self._update_busy = False
+        self._update_text = "Not checked"
+        self._update_version = ""
+        self._next_check = 0
+        self._queue = queue.Queue()
+        self._autostart = False
+        self._tray_colors = None
+        if not smoke:
+            try:
+                self._autostart = autostart_enabled()
+            except OSError:
+                pass
+        self.timer = QTimer(self)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self.tick)
+
+    def attach(self, window, tray_only=False):
+        self.window = window
+        if self.smoke:
+            return
+        self.app.setQuitOnLastWindowClosed(False)
+        self.app.setWindowIcon(icon_from_image(tray_image()))
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self.tray = QSystemTrayIcon(icon_from_image(tray_image()), self)
+            self.tray.setToolTip("Seiren Emote Controller — Studio")
+            self.menu = QMenu()
+            self.menu.addAction("Open Studio", self.showWindow)
+            self.menu.addAction("Start / stop playback", self.state.togglePlayback)
+            self.menu.addSeparator()
+            self.menu.addAction("Exit", self.quit)
+            self.tray.setContextMenu(self.menu)
+            self.tray.activated.connect(self._activated)
+            self.tray.show()
+            self.state.previewChanged.connect(self._refresh_tray)
+            self.state.statusChanged.connect(self._refresh_tray)
+        if tray_only and self.tray is not None:
+            window.hide()
+        else:
+            window.show()
+        self._next_check = time.time() + 3
+        self.state.statusChanged.connect(self._settings_changed)
+        self._automatic_enabled = self.state._config["update_check"]
+        self.timer.start()
+        self.changed.emit()
+
+    def _settings_changed(self):
+        enabled = self.state._config["update_check"]
+        if enabled and not self._automatic_enabled:
+            self._next_check = 0
+        self._automatic_enabled = enabled
+
+    def _activated(self, reason):
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger,
+                      QSystemTrayIcon.ActivationReason.DoubleClick):
+            self.showWindow()
+
+    def _refresh_tray(self):
+        if self.tray is None:
+            return
+        colors = tuple(self.state.previewColors) if self.state._config.get("animated_tray") and self.state.previewReady and self.state.playing else ()
+        if colors == self._tray_colors:
+            return
+        self._tray_colors = colors
+        from PIL import Image
+        from windows_integration import emote_tray_image
+        if colors:
+            image = Image.new("RGB", (8, 8))
+            image.putdata([tuple(bytes.fromhex(c[1:])) for c in colors])
+            self.tray.setIcon(icon_from_image(emote_tray_image(image)))
+        else:
+            self.tray.setIcon(icon_from_image(tray_image()))
+
+    @Property(bool, notify=changed)
+    def hideOnClose(self):
+        return self.tray is not None and not self.quitting
+
+    @Slot()
+    def showWindow(self):
+        if self.window is not None:
+            self.window.showNormal()
+            self.window.raise_()
+            self.window.requestActivate()
+
+    @Slot()
+    def quit(self):
+        self.quitting = True
+        self.app.quit()
+
+    def shutdown(self):
+        self.timer.stop()
+        if self.tray is not None:
+            self.tray.hide()
+
+    @Property(bool, notify=changed)
+    def autostart(self):
+        return self._autostart
+
+    @Property(bool, constant=True)
+    def autostartAvailable(self):
+        return os.name == "nt" and not self.smoke
+
+    @Slot(bool)
+    def setAutostart(self, enabled):
+        if not self.autostartAvailable:
+            return
+        # The production registration is shared; replacing it is explicit.
+        if enabled and QMessageBox.question(None, "Windows autostart",
+                "Start Studio Preview instead of the classic application at sign-in?") != QMessageBox.StandardButton.Yes:
+            self.changed.emit()
+            return
+        try:
+            set_autostart(enabled, command=preview_autostart_command())
+            self._autostart = autostart_enabled()
+        except (OSError, RuntimeError):
+            self.state._status = "Could not change autostart"
+            self.state.statusChanged.emit()
+        self.changed.emit()
+
+    @Property(str, notify=changed)
+    def updateText(self):
+        return self._update_text
+
+    @Property(bool, notify=changed)
+    def updateBusy(self):
+        return self._update_busy
+
+    @Property(bool, notify=changed)
+    def updateAvailable(self):
+        return bool(self._update_version)
+
+    @Slot()
+    def checkUpdates(self):
+        if self.smoke or self._update_busy:
+            return
+        self._update_busy = True
+        self._update_text = "Checking for updates…"
+        self._next_check = time.time() + CHECK_INTERVAL
+        self.changed.emit()
+
+        def worker():
+            try:
+                self._queue.put((sec_update.latest(sec_update.current_version()), None))
+            except Exception as exc:
+                self._queue.put((None, type(exc).__name__))
+        threading.Thread(target=worker, daemon=True, name="SEC2-UpdateCheck").start()
+
+    def tick(self):
+        try:
+            version, error = self._queue.get_nowait()
+        except queue.Empty:
+            pass
+        else:
+            self._update_busy = False
+            self._update_version = version or ""
+            self._update_text = ("Check failed: " + error if error else
+                                 "SEC " + version + " available" if version else "Up to date")
+            if version and self.state._config["update_check"] and self.tray is not None:
+                self.tray.showMessage("SEC update available", "Version " + version +
+                                      " is available. Open Settings for details.")
+            self.changed.emit()
+        if self.state._config["update_check"] and time.time() >= self._next_check:
+            self.checkUpdates()
+
+    @Slot()
+    def openReleases(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        QDesktopServices.openUrl(QUrl("https://github.com/EudoksjuszSzalony/Razer-Seiren-Emote-Controller/releases"))
+
+    @Property(bool, notify=changed)
+    def previousDiagnostics(self):
+        return self.state.crash_journal is not None and self.state.crash_journal.recovered() is not None
+
+    @Slot()
+    def discardDiagnostics(self):
+        if self.previousDiagnostics and QMessageBox.question(None, "Diagnostics",
+                "Delete previous-session diagnostics?") == QMessageBox.StandardButton.Yes:
+            self.state.crash_journal.discard()
+            self.changed.emit()
+
+    @Slot(str)
+    def openSupportLink(self, name):
+        if name in ("community", "discussions", "docs"):
+            seiren_support.open_link(name)
+
+    @Slot()
+    def reportBug(self):
+        if self.smoke or (self.support_process is not None and self.support_process.poll() is None):
+            return
+        snapshot = seiren_support.diagnostic_snapshot(
+            backend=self.state._config["backend"],
+            connected=self.state.deviceStatus == "Connected", playing=self.state.playing)
+        try:
+            payload = support_ipc.encode(snapshot, self.state.telemetry.snapshot(),
+                                         self.state.crash_journal.recovered())
+            process = subprocess.Popen([sys.executable, str(ROOT / "seiren_emote_gui.py"),
+                                        "--support-report-stdin"], stdin=subprocess.PIPE)
+            self.support_process = process
+        except (OSError, ValueError):
+            QMessageBox.warning(None, "Report a bug", "Could not open support window.")
+            return
+
+        def deliver():
+            try:
+                with process.stdin as pipe:
+                    pipe.write(payload)
+            except OSError:
+                pass
+        threading.Thread(target=deliver, daemon=True, name="SEC2-SupportSnapshot").start()

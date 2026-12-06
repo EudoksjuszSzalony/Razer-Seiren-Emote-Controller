@@ -15,8 +15,12 @@ class PlaybackWorker:
         self.commands = ctx.Queue(maxsize=1)
         self.results = ctx.Queue(maxsize=1)
         self.closing = ctx.Event()
+        self.clear_on_exit = ctx.Value("b", bool(config.get("clear_on_exit")))
+        # Single writer, read-only GUI snapshots. No per-frame IPC backlog.
+        self.counters = ctx.Array("Q", 3, lock=True)
+        self.last_counts = (0, 0, 0)
         self.process = ctx.Process(target=run_playback, args=(
-            dict(config), connector, self.commands, self.results, self.closing), daemon=True)
+            dict(config), connector, self.commands, self.results, self.closing, self.counters, self.clear_on_exit), daemon=True)
         self.pending = None
         self.snapshot = (0, "Connecting", False, "", [], 0)
 
@@ -24,6 +28,7 @@ class PlaybackWorker:
         self.process.start()
 
     def submit(self, path, generation, config):
+        self.clear_on_exit.value = bool(config.get("clear_on_exit"))
         self.pending = (path, generation, dict(config))
         self.flush()
 
@@ -46,6 +51,15 @@ class PlaybackWorker:
             return (self.snapshot[0], "Playback process stopped", False, "", [], 0)
         return self.snapshot
 
+    def transfer_counts(self):
+        lock = self.counters.get_lock()
+        if lock.acquire(timeout=.01):
+            try:
+                self.last_counts = tuple(self.counters[:])
+            finally:
+                lock.release()
+        return self.last_counts
+
     def close(self):
         self.closing.set()
         self.process.join(3)
@@ -57,7 +71,7 @@ class PlaybackWorker:
             queue.close()
 
 
-def run_playback(config, connector, commands, results, closing):
+def run_playback(config, connector, commands, results, closing, counters, clear_on_exit):
     results.cancel_join_thread()
     request = (None, 0, config)
 
@@ -133,8 +147,12 @@ def run_playback(config, connector, commands, results, closing):
                                 index = (index + 1) % len(frames)
                             frame, duration = frames[index]
                             values = bridge.rgb_image_to_values(frame, cfg["brightness"], cfg["transform"], cfg["snake"])
+                            with counters.get_lock():
+                                counters[0] += 1
                             if values != previous or now - last_write >= 2:
                                 device.set_colors([rgb(*v) for v in values], fast=True)
+                                with counters.get_lock():
+                                    counters[1] += 1
                                 previous = values
                                 last_write = now
                             had_playback = True
@@ -149,6 +167,8 @@ def run_playback(config, connector, commands, results, closing):
                         publish("Connected")
                     last_config = cfg
                 except Exception:
+                    with counters.get_lock():
+                        counters[2] += 1
                     try:
                         client.disconnect()
                     except Exception:
@@ -160,7 +180,7 @@ def run_playback(config, connector, commands, results, closing):
     finally:
         if client is not None:
             try:
-                if cfg.get("clear_on_exit"):
+                if clear_on_exit.value:
                     device.set_colors([rgb(0, 0, 0)] * 64, fast=True)
                 client.disconnect()
             except Exception:

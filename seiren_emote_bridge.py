@@ -138,6 +138,13 @@ def read_config() -> dict:
 
 def save_config(cfg: dict):
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    # Preserve fields from newer versions; known values supplied by this session win.
+    try:
+        existing = json.loads(CONFIG.read_text(encoding="utf-8"))
+        if isinstance(existing, dict):
+            cfg = {**existing, **cfg}
+    except (OSError, ValueError, TypeError):
+        pass
     temporary = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONFIG.parent,

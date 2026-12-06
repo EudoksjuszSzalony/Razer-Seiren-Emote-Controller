@@ -15,7 +15,11 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 import seiren_emote_bridge as bridge
-from emote_importer import EMOTES_DIR
+from emote_importer import APP_DIR, EMOTES_DIR
+from sec_crash import CrashJournal
+from sec_telemetry import SessionTelemetry
+from sec2.services import StudioServices
+from windows_integration import configure_windows_app_identity
 from media_library import import_user_media
 from sec2.build_version import preview_version
 from sec2.device_preview import PreviewDecodeWorker
@@ -34,9 +38,15 @@ class StudioState(QObject):
     def __init__(self, model: EmoteLibraryModel, smoke=False):
         super().__init__()
         self._model = model
+        self.telemetry = SessionTelemetry()
+        self.crash_journal = None if smoke else CrashJournal(APP_DIR / "Diagnostics", self.telemetry)
+        self._closed = False
+        self._last_counts = (0, 0, 0)
+        self._uncaught = None
         self._status = "Library ready"
         config = bridge.read_config()
         self._config = config
+        self._smoke = smoke
         self._playback = None
         self._path = None
         self._selected_path = None
@@ -70,7 +80,7 @@ class StudioState(QObject):
             self._version = "development"
             self._preview_version = "development"
 
-        if not smoke:
+        if not smoke and self.crash_journal.available:
             self._playback = PlaybackWorker(config)
             self._playback.start()
             self._poll = QTimer(self)
@@ -95,11 +105,22 @@ class StudioState(QObject):
     @Slot()
     def _pollPlayback(self):
         generation, status, playing, name, colors, count = self._playback.poll()
+        counts = self._playback.transfer_counts()
+        for key, old, new in zip(("frames_rendered", "transfers_ok", "transfer_failures"), self._last_counts, counts):
+            self.telemetry.count(key, max(0, new - old))
+        if counts[2] > self._last_counts[2]:
+            self.telemetry.record("frame_transfer_failed")
+        self._last_counts = counts
         if generation != self._generation and status != "Playback process stopped":
             return
         if playing:
             name = self._preview_name
         if (status, playing, name) != (self._device_status, self._playing, self._now_playing):
+            if status != self._device_status:
+                self.telemetry.record("connect_ok" if status == "Connected" else "connect_failed")
+            if playing != self._playing:
+                self.telemetry.record("playback_started" if playing else "playback_stopped")
+                self.telemetry.count("playback_starts" if playing else "playback_stops")
             self._device_status, self._playing, self._now_playing = status, playing, name
             self.statusChanged.emit()
         if playing and (colors != self._preview_colors or self._preview_status != "Live playback"):
@@ -114,7 +135,7 @@ class StudioState(QObject):
             self._playback.submit(self._path, self._generation, self._config)
 
     def _save(self):
-        if self._playback:
+        if not self._smoke:
             self._save_timer.start()
         self.statusChanged.emit()
 
@@ -127,6 +148,30 @@ class StudioState(QObject):
             logging.exception("Could not save settings to %s", bridge.CONFIG)
             self._status = "Could not save settings"
         self.statusChanged.emit()
+
+    @Slot(str, result=bool)
+    def setting(self, key):
+        return bool(self._config.get(key, False))
+
+    @Property(bool, notify=statusChanged)
+    def clearOnExit(self):
+        return self.setting("clear_on_exit")
+
+    @Property(bool, notify=statusChanged)
+    def animatedTray(self):
+        return self.setting("animated_tray")
+
+    @Property(bool, notify=statusChanged)
+    def automaticUpdates(self):
+        return self.setting("update_check")
+
+    @Slot(str, bool)
+    def setSetting(self, key, enabled):
+        if key not in ("clear_on_exit", "animated_tray", "update_check"):
+            return
+        self._config[key] = bool(enabled)
+        self._submit()
+        self._save()
 
     @Property(bool, notify=statusChanged)
     def playbackRequested(self):
@@ -312,18 +357,26 @@ class StudioState(QObject):
 
     @Slot()
     def shutdown(self):
+        if self._closed:
+            return
+        self._closed = True
         if self._playback:
             self._poll.stop()
             if self._save_timer.isActive():
                 self._save_timer.stop()
                 self._flush_settings()
             self._playback.close()
+            counts = self._playback.transfer_counts()
+            for key, old, new in zip(("frames_rendered", "transfers_ok", "transfer_failures"), self._last_counts, counts):
+                self.telemetry.count(key, max(0, new - old))
         self._preview_generation += 1
         for worker in tuple(self._preview_workers):
             worker.requestInterruption()
         for worker in tuple(self._preview_workers):
             worker.wait()
         self._preview_workers.clear()
+        if self.crash_journal is not None:
+            self.crash_journal.finish(clean=self._uncaught is None, exc=self._uncaught)
 
     @Slot()
     def refreshLibrary(self):
@@ -354,12 +407,14 @@ class StudioState(QObject):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="SEC 2.0 Razer Next Studio preview")
     parser.add_argument("--smoke", action="store_true", help="Load QML and quit; no HID access")
+    parser.add_argument("--tray", action="store_true", help="Start hidden in the system tray")
     args = parser.parse_args(argv)
     if args.smoke and os.name != "nt":
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
     # Selecting a Quick Controls style must precede application initialization.
     QQuickStyle.setStyle("Basic")
+    configure_windows_app_identity()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Seiren Emote Controller — Studio Preview")
     # Parent bridges to QApplication so QML bindings outlive the QQmlEngine.
@@ -367,6 +422,23 @@ def main(argv=None):
     filtered = EmoteFilterModel(model, parent=app)
     state = StudioState(model, smoke=args.smoke)
     state.setParent(app)
+    if not args.smoke and not state.crash_journal.available:
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.warning(None, "SEC", "Another SEC session is active or diagnostics cannot be locked. Close the classic application or other Studio instance first.")
+        model.shutdown()
+        return 1
+    services = StudioServices(state, app, smoke=args.smoke)
+    previous_hook = sys.excepthook
+    def handle_uncaught(kind, exc, tb):
+        state._uncaught = exc
+        if state.crash_journal is not None:
+            try:
+                state.crash_journal.checkpoint(exc)
+            except (OSError, ValueError):
+                pass
+        previous_hook(kind, exc, tb)
+    sys.excepthook = handle_uncaught
+    app.aboutToQuit.connect(services.shutdown)
     app.aboutToQuit.connect(state.shutdown)
     app.aboutToQuit.connect(model.shutdown)
     engine = QQmlApplicationEngine()
@@ -378,11 +450,15 @@ def main(argv=None):
     ctx.setContextProperty("libraryModel", model)
     ctx.setContextProperty("libraryFilter", filtered)
     ctx.setContextProperty("studioState", state)
+    ctx.setContextProperty("studioServices", services)
     engine.load(QUrl.fromLocalFile(str(QML)))
     if not engine.rootObjects():
+        state._uncaught = RuntimeError("QML load failed")
         state.shutdown()
+        sys.excepthook = previous_hook
         print("SEC2 QML smoke FAIL: root window could not load", file=sys.stderr)
         return 2
+    services.attach(engine.rootObjects()[0], args.tray)
     if args.smoke:
         root = engine.rootObjects()[0]
         if state.previewVersion not in (root.property("title") or ""):
@@ -398,6 +474,17 @@ def main(argv=None):
                 app.exit(4)
                 return
             try:
+                for page, object_name in (("settings", "settingsPage"), ("support", "supportPage")):
+                    root.setProperty("currentPage", page)
+                    app.processEvents()
+                    item = root.findChild(QObject, object_name)
+                    assert item is not None and item.property("visible"), page
+                root.setProperty("currentPage", "library")
+                app.processEvents()
+                old = state.clearOnExit
+                state.setSetting("clear_on_exit", not old)
+                assert state.clearOnExit != old
+                state.setSetting("clear_on_exit", old)
                 seen_columns = set()
                 for density in range(3):
                     library.setProperty("density", density)
@@ -489,7 +576,14 @@ def main(argv=None):
             app.quit()
 
         QTimer.singleShot(180, verify_layout)
-    result = app.exec()
+    try:
+        result = app.exec()
+    except BaseException as exc:
+        state._uncaught = exc
+        state.shutdown()
+        raise
+    finally:
+        sys.excepthook = previous_hook
     if args.smoke and result == 0:
         print("SEC2 QML smoke PASS")
     return result

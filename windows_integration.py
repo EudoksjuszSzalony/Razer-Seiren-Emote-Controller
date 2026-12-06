@@ -75,13 +75,13 @@ def autostart_enabled() -> bool:
         return False
 
 
-def set_autostart(enabled: bool) -> None:
+def set_autostart(enabled: bool, *, command: str | None = None) -> None:
     if os.name != 'nt':
         raise RuntimeError('Autostart is available only on Windows.')
     import winreg
     if enabled:
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY) as key:
-            winreg.SetValueEx(key, AUTOSTART_NAME, 0, winreg.REG_SZ, launch_command())
+            winreg.SetValueEx(key, AUTOSTART_NAME, 0, winreg.REG_SZ, command if command is not None else launch_command())
     else:
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY, 0, winreg.KEY_SET_VALUE) as key:
