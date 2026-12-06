@@ -14,13 +14,13 @@ Verify the public key fingerprint and commit only update_public.pem, plus the pr
 
 ## Build and publish
 
-Build locally using build_windows.ps1 or use the GitHub workflow. Future main pushes create a draft only; existing releases are never replaced. Download the exact versioned installer from the draft, run the following from the matching source checkout (VERSION must match the EXE), and retain the original EXE unchanged.
+Build locally using build_windows.ps1 or use the GitHub workflow. Main pushes build a Windows installer and create a draft; existing release installers are never replaced. The separate Sign & Publish Release workflow runs after a successful main build, or manually from Actions on main for an existing draft. It checks the draft target and successful CI artifact, waits for approval in the production-release environment, compares the downloaded draft installer against the original artifact, signs it, verifies the signature and remote SHA-256 digests, and publishes as latest stable. Configure environment secrets SEC_UPDATE_PRIVATE_KEY (encrypted PEM) and SEC_UPDATE_PASSPHRASE, restrict deployment to main, require reviewer approval and disable admin bypass. Only the signing step receives the secrets; no private key file is written. Keep the offline backup. If an artifact has expired or a conflicting signature exists, publication stops; do not overwrite existing installer assets. Manual fallback: download the exact versioned installer from the draft, run the following from the matching source checkout (VERSION must match the EXE), and retain the original EXE unchanged.
 
     py tools/sign_update.py sign C:\path\outside-repo\sec_update_private.pem release\SeirenEmoteController_Setup_VERSION.exe
 
 Upload sec-update.json and sec-update.sig to the draft alongside the exact signed EXE. Verify files and publish manually as latest stable. The initial updater-capable version must be installed manually; old SEC has no updater. The Ed25519 signature authenticates SEC's updater, not Windows Authenticode/SmartScreen. Future key rotation needs a separately planned trust transition.
 
-Release checklist: commit the verified public keys only, build and run the offline suite, sign the exact draft installer, upload both signature assets, and publish manually. Local 1.1.0 → 1.1.1 helper installation and restart passed on Windows. The real GitHub download of a signed newer public release is only verifiable once one exists; the first updater-capable release is installed manually. No fake test releases. See the local lab below for optional reproducibility.
+Release checklist: commit the verified public keys only, increment VERSION, build and run the offline suite, review the signing workflow and approve production-release. The manual offline signing path remains available. Local 1.1.0 → 1.1.1 helper installation and restart passed on Windows. The real GitHub download of a signed newer public release is only verifiable once one exists; the first updater-capable release is installed manually. No fake test releases. See the local lab below for optional reproducibility.
 
 ## Local update lab
 

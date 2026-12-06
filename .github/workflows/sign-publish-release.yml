@@ -1,0 +1,81 @@
+name: Sign & Publish Release
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Windows installer"]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: sec-production-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      ready: ${{ steps.draft.outputs.ready }}
+      version: ${{ steps.draft.outputs.version }}
+      release_id: ${{ steps.draft.outputs.release_id }}
+      target: ${{ steps.draft.outputs.target }}
+      digest: ${{ steps.draft.outputs.digest }}
+      run_id: ${{ steps.draft.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Locate draft and successful installer build
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_HEAD: ${{ github.event.workflow_run.head_sha }}
+        run: python3 tools/publish_release.py prepare
+
+  publish:
+    name: Sign and publish v${{ needs.prepare.outputs.version }}
+    needs: prepare
+    if: needs.prepare.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment: production-release
+    permissions:
+      contents: write
+      actions: read
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+      RELEASE_TARGET: ${{ needs.prepare.outputs.target }}
+      RELEASE_DIGEST: ${{ needs.prepare.outputs.digest }}
+      BUILD_RUN_ID: ${{ needs.prepare.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify draft against successful CI artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/publish_release.py download "$RUNNER_TEMP/sec-release"
+      - name: Install signing dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sec-signing"
+          "$RUNNER_TEMP/sec-signing/bin/python" -m pip install --only-binary=:all: 'cryptography>=46,<48' 'truststore>=0.10.4,<1'
+      - name: Sign exact installer
+        env:
+          SEC_UPDATE_PRIVATE_KEY: ${{ secrets.SEC_UPDATE_PRIVATE_KEY }}
+          SEC_UPDATE_PASSPHRASE: ${{ secrets.SEC_UPDATE_PASSPHRASE }}
+        run: |
+          "$RUNNER_TEMP/sec-signing/bin/python" tools/sign_update.py sign-ci "$RUNNER_TEMP/sec-release/draft/SeirenEmoteController_Setup_$RELEASE_VERSION.exe"
+      - name: Verify, upload and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          "$RUNNER_TEMP/sec-signing/bin/python" tools/publish_release.py publish "$RUNNER_TEMP/sec-release"
