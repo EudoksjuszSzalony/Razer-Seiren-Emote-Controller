@@ -6,7 +6,11 @@ from pathlib import Path
 
 from PIL import Image
 import seiren_emote_bridge as bridge
-from sec2.playback import PlaybackWorker
+try:
+    from sec2.playback import PlaybackWorker
+    QT_AVAILABLE = True
+except ImportError:
+    QT_AVAILABLE = False
 
 
 class FakeDevice:
@@ -34,6 +38,7 @@ def tuple_rgb(r, g, b):
     return r, g, b
 
 
+@unittest.skipUnless(QT_AVAILABLE, "Qt optional in legacy build")
 class PlaybackProcessTests(unittest.TestCase):
     def test_playback_without_gui_poll_and_stop_restart(self):
         with tempfile.TemporaryDirectory() as tmp:

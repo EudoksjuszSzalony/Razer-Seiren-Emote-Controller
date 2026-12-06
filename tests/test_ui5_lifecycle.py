@@ -8,10 +8,15 @@ from unittest.mock import patch
 import seiren_emote_bridge as bridge
 from sec_crash import CrashJournal
 from sec_telemetry import SessionTelemetry
-from sec2.services import preview_autostart_command
+try:
+    from sec2.services import preview_autostart_command
+    QT_AVAILABLE = True
+except ImportError:
+    QT_AVAILABLE = False
 import support_ipc
 
 
+@unittest.skipUnless(QT_AVAILABLE, "Qt optional in legacy build")
 class StudioLifecycleTests(unittest.TestCase):
     def test_legacy_config_and_unknown_fields_survive(self):
         with tempfile.TemporaryDirectory() as directory:

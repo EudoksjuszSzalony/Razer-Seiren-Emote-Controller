@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 import queue
 import subprocess
+import shutil
+import tempfile
 import sys
 import threading
 import time
@@ -23,10 +25,24 @@ CHECK_INTERVAL = 86400
 
 
 def preview_autostart_command():
+    if getattr(sys, "frozen", False):
+        return subprocess.list2cmdline([sys.executable, "--tray"])
     python = Path(sys.executable)
     if python.stem.lower() == "python" and python.with_name("pythonw.exe").exists():
         python = python.with_name("pythonw.exe")
     return subprocess.list2cmdline([str(python), str(ROOT / "sec2_preview.py"), "--tray"])
+
+
+def support_command():
+    command = [sys.executable]
+    if not getattr(sys, "frozen", False):
+        command.append(str(ROOT / "sec2_preview.py"))
+    return command + ["--support-report-stdin"]
+
+
+def stable_install_available():
+    from sec_update_ui import installed
+    return (ROOT / "sec2" / "STABLE_BUILD").is_file() and installed()
 
 
 def icon_from_image(image):
@@ -52,6 +68,8 @@ class StudioServices(QObject):
         self._update_busy = False
         self._update_text = "Not checked"
         self._update_version = ""
+        self._staged = None
+        self._restart_tray = False
         self._next_check = 0
         self._queue = queue.Queue()
         self._autostart = False
@@ -166,6 +184,28 @@ class StudioServices(QObject):
         self.quitting = True
         self.app.quit()
 
+    def launch_update_after_exit(self):
+        if self._staged is None:
+            return
+        directory, manifest = self._staged
+        self._staged = None
+        try:
+            if not self.canInstallUpdates:
+                raise ValueError("Not a stable installation")
+            signed = sec_update.validate_manifest((directory / sec_update.MANIFEST).read_bytes(),
+                (directory / sec_update.SIGNATURE).read_bytes(), sec_update.current_version(),
+                expected=manifest["version"])
+            sec_update.verify_file(directory / signed["asset"], signed)
+            command = [str(directory / "SECUpdateHelper.exe"), str(os.getpid()),
+                       str(Path(sys.executable).resolve().parent), "--restart"]
+            if self._restart_tray:
+                command.append("--tray")
+            subprocess.Popen(command, cwd=str(directory), close_fds=True,
+                             env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
+        except Exception:
+            shutil.rmtree(directory, ignore_errors=True)
+            QMessageBox.warning(None, "SEC Update", "Verified update could not be started.")
+
     def shutdown(self):
         self.timer.stop()
         if self.tray is not None:
@@ -184,7 +224,7 @@ class StudioServices(QObject):
         if not self.autostartAvailable:
             return
         # The production registration is shared; replacing it is explicit.
-        if enabled and QMessageBox.question(None, "Windows autostart",
+        if enabled and not self.canInstallUpdates and QMessageBox.question(None, "Windows autostart",
                 "Start Studio Preview instead of the classic application at sign-in?") != QMessageBox.StandardButton.Yes:
             self.changed.emit()
             return
@@ -195,6 +235,39 @@ class StudioServices(QObject):
             self.state._status = "Could not change autostart"
             self.state.statusChanged.emit()
         self.changed.emit()
+
+    @Property(bool, constant=True)
+    def canInstallUpdates(self):
+        return stable_install_available() and not self.smoke
+
+    @Slot()
+    def installUpdate(self):
+        if not self.canInstallUpdates or self._update_busy or not self._update_version:
+            return
+        if self.support_process is not None and self.support_process.poll() is None:
+            QMessageBox.warning(None, "SEC Update", "Close the support report first.")
+            return
+        version = self._update_version
+        if QMessageBox.question(None, "SEC Update", "Download and install SEC " + version +
+                "? The application will restart.") != QMessageBox.StandardButton.Yes:
+            return
+        self._update_busy = True
+        self._update_text = "Downloading and verifying SEC " + version
+        self.changed.emit()
+
+        def worker():
+            directory = None
+            try:
+                directory = Path(tempfile.mkdtemp(prefix="SEC-update-"))
+                manifest = sec_update.stage(version, sec_update.current_version(), directory)
+                shutil.copyfile(Path(sys.executable).resolve().parent / "SECUpdateHelper.exe",
+                                directory / "SECUpdateHelper.exe")
+                self._queue.put(("staged", directory, manifest))
+            except Exception as exc:
+                if directory is not None:
+                    shutil.rmtree(directory, ignore_errors=True)
+                self._queue.put(("stage_error", type(exc).__name__, None))
+        threading.Thread(target=worker, daemon=True, name="SEC2-UpdateDownload").start()
 
     @Property(str, notify=changed)
     def updateText(self):
@@ -219,18 +292,32 @@ class StudioServices(QObject):
 
         def worker():
             try:
-                self._queue.put((sec_update.latest(sec_update.current_version()), None))
+                self._queue.put(("checked", sec_update.latest(sec_update.current_version()), None))
             except Exception as exc:
-                self._queue.put((None, type(exc).__name__))
+                self._queue.put(("checked", None, type(exc).__name__))
         threading.Thread(target=worker, daemon=True, name="SEC2-UpdateCheck").start()
 
     def tick(self):
         try:
-            version, error = self._queue.get_nowait()
+            kind, version, error = self._queue.get_nowait()
         except queue.Empty:
             pass
         else:
             self._update_busy = False
+            if kind == "staged":
+                if self.support_process is not None and self.support_process.poll() is None:
+                    shutil.rmtree(version, ignore_errors=True)
+                    self._update_text = "Close the support report and retry."
+                    self.changed.emit()
+                    return
+                self._staged = (version, error)
+                self._restart_tray = self.window is not None and not self.window.isVisible()
+                self.quit()
+                return
+            if kind == "stage_error":
+                self._update_text = "Update blocked: " + version
+                self.changed.emit()
+                return
             self._update_version = version or ""
             self._update_text = ("Check failed: " + error if error else
                                  "SEC " + version + " available" if version else "Up to date")
@@ -273,8 +360,7 @@ class StudioServices(QObject):
         try:
             payload = support_ipc.encode(snapshot, self.state.telemetry.snapshot(),
                                          self.state.crash_journal.recovered())
-            process = subprocess.Popen([sys.executable, str(ROOT / "seiren_emote_gui.py"),
-                                        "--support-report-stdin"], stdin=subprocess.PIPE)
+            process = subprocess.Popen(support_command(), stdin=subprocess.PIPE)
             self.support_process = process
         except (OSError, ValueError):
             QMessageBox.warning(None, "Report a bug", "Could not open support window.")

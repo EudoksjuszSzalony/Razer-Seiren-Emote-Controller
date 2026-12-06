@@ -4,9 +4,14 @@ import unittest
 from pathlib import Path
 
 from PIL import Image
-from sec2.device_preview import render_preview, preview_and_tray_colors, preview_gain
+try:
+    from sec2.device_preview import render_preview, preview_and_tray_colors, preview_gain
+    QT_AVAILABLE = True
+except ImportError:
+    QT_AVAILABLE = False
 
 
+@unittest.skipUnless(QT_AVAILABLE, "Qt optional in legacy build")
 class DevicePreviewTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

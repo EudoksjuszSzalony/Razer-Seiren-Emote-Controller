@@ -600,4 +600,6 @@ def main(argv=None):
         sys.excepthook = previous_hook
     if args.smoke and result == 0:
         print("SEC2 QML smoke PASS")
+    if result == 0 and not args.smoke:
+        services.launch_update_after_exit()
     return result

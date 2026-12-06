@@ -44,10 +44,11 @@ ScrollView {
                 anchors.fill: parent; anchors.margins: 14; spacing: 8
                 Text { text: "Updates · " + studioState.previewVersion; color: Studio.Theme.primaryText; font.bold: true }
                 Text { text: studioServices.updateText; color: Studio.Theme.secondaryText }
-                Text { text: "Preview builds do not install production updates automatically."; color: Studio.Theme.secondaryText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Text { text: studioServices.canInstallUpdates ? "Verified updates are installed only after approval." : "Preview builds do not install production updates automatically."; color: Studio.Theme.secondaryText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 Flow {
                     Layout.fillWidth: true; spacing: 8
                     StudioButton { text: "Check for updates"; accent: true; enabled: !studioServices.updateBusy; onClicked: studioServices.checkUpdates() }
+                    StudioButton { text: "Install verified update"; accent: true; visible: studioServices.canInstallUpdates && studioServices.updateAvailable; enabled: !studioServices.updateBusy; onClicked: studioServices.installUpdate() }
                     StudioButton { text: "GitHub releases"; onClicked: studioServices.openReleases() }
                 }
             }

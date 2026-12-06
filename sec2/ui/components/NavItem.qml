@@ -13,6 +13,8 @@ AbstractButton {
     implicitWidth: compact ? 48 : 175
     hoverEnabled: true
     clip: true
+    leftPadding: control.compact ? 0 : 12
+    rightPadding: control.compact ? 0 : 8
 
     background: Rectangle {
         width: control.width
