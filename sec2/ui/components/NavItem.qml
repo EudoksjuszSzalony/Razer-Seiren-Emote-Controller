@@ -12,8 +12,11 @@ AbstractButton {
     implicitHeight: 40
     implicitWidth: compact ? 48 : 175
     hoverEnabled: true
+    clip: true
 
     background: Rectangle {
+        width: control.width
+        height: control.height
         radius: 7
         color: control.selected ? Studio.Theme.selected
              : control.hovered ? Studio.Theme.hover : "transparent"

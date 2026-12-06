@@ -6,6 +6,7 @@ Menu {
     id: control
     implicitWidth: 190
     padding: 5
+    contentItem.clip: true
     focus: true
     margins: 8
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside

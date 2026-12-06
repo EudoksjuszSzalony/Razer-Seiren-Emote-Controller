@@ -29,6 +29,6 @@ Slider {
         width: 12
         height: 12
         radius: 6
-        color: Studio.Theme.primaryText
+        color: Studio.Theme.accent
     }
 }

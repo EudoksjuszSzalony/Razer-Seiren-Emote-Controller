@@ -7,6 +7,8 @@ MenuItem {
     id: control
     implicitHeight: 38
     implicitWidth: 176
+    width: parent ? parent.width : implicitWidth
+    clip: true
     leftPadding: 12
     rightPadding: 12
     hoverEnabled: true
@@ -22,6 +24,10 @@ MenuItem {
     }
 
     background: Rectangle {
+        x: 0
+        y: 0
+        width: control.width
+        height: control.height
         radius: 6
         color: control.enabled && (control.highlighted || control.hovered)
              ? Studio.Theme.hover

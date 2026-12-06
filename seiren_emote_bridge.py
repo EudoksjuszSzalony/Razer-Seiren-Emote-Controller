@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import tempfile
 import time
 
 from PIL import Image, ImageOps
@@ -137,9 +138,23 @@ def read_config() -> dict:
 
 def save_config(cfg: dict):
     CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    temporary = CONFIG.with_suffix('.tmp')
-    temporary.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    temporary.replace(CONFIG)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=CONFIG.parent,
+                                         prefix="config-", suffix=".tmp", delete=False) as handle:
+            temporary = Path(handle.name)
+            handle.write(json.dumps(cfg, ensure_ascii=False, indent=2) + '\n')
+        for attempt in range(3):
+            try:
+                temporary.replace(CONFIG)
+                break
+            except PermissionError:
+                if attempt == 2:
+                    raise
+                time.sleep(.025)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def rgb_image_to_values(frame: Image.Image, brightness: float, transform: str, snake: bool):

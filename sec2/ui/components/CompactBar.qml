@@ -20,18 +20,31 @@ Rectangle {
         spacing: 12
 
         Rectangle {
-            Layout.preferredWidth: 38
-            Layout.preferredHeight: 38
-            color: Studio.Theme.surface
-            radius: 8
+            Layout.preferredWidth: 50
+            Layout.preferredHeight: 50
+            color: "#080B09"
+            radius: 6
             border.color: Studio.Theme.border
+            clip: true
+            Grid {
+                anchors.centerIn: parent
+                visible: studioState.previewReady
+                columns: 8
+                spacing: 0
+                Repeater {
+                    model: 64
+                    Rectangle {
+                        required property int index
+                        width: 5; height: 5
+                        color: studioState.previewColors[index] || "#000000"
+                    }
+                }
+            }
             Image {
                 anchors.centerIn: parent
+                visible: !studioState.previewReady
                 source: Qt.resolvedUrl("../assets/icons/mic.svg")
-                sourceSize.width: 22
-                sourceSize.height: 22
-                width: 22
-                height: 22
+                width: 22; height: 22
             }
         }
 
@@ -48,7 +61,7 @@ Rectangle {
                 Layout.fillWidth: true
             }
             Text {
-                text: studioState.playing ? studioState.nowPlaying : studioState.deviceStatus
+                text: studioState.playing ? studioState.nowPlaying : studioState.hasSelection ? studioState.previewName + " · stopped" : studioState.deviceStatus
                 color: studioState.previewName !== ""
                        ? Studio.Theme.secondaryText : Studio.Theme.warning
                 font.family: Studio.Theme.fontFamily

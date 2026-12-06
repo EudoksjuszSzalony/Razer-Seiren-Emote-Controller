@@ -49,7 +49,7 @@ Rectangle {
             }
             Text {
                 text: studioState.deviceStatus
-                color: Studio.Theme.warning
+                color: studioState.deviceStatus === "Connected" ? Studio.Theme.accent : Studio.Theme.warning
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 10
             }
@@ -162,26 +162,80 @@ Rectangle {
             }
             RowLayout {
                 Layout.fillWidth: true
-                ComboBox {
+                StudioButton {
                     id: direction
+                    objectName: "orientationButton"
                     Layout.fillWidth: true
-                    model: ["Up", "Right", "Down", "Left"]
-                    currentIndex: model.indexOf(studioState.orientationText.split(" ")[0])
-                    onActivated: studioState.setOrientation(currentText, mirror.checked)
+                    text: studioState.orientationText.split(" ")[0] + "  ▾"
+                    onClicked: orientationMenu.open()
+                    StudioMenu {
+                        id: orientationMenu
+                        objectName: "orientationStudioMenu"
+                        width: direction.width
+                        y: -height - 4
+                        StudioMenuItem {
+                            text: "Up"
+                            checkable: true
+                            checked: studioState.orientationText.split(" ")[0] === text
+                            onTriggered: studioState.setOrientation(text, mirror.checked)
+                        }
+                        StudioMenuItem {
+                            text: "Right"
+                            checkable: true
+                            checked: studioState.orientationText.split(" ")[0] === text
+                            onTriggered: studioState.setOrientation(text, mirror.checked)
+                        }
+                        StudioMenuItem {
+                            text: "Down"
+                            checkable: true
+                            checked: studioState.orientationText.split(" ")[0] === text
+                            onTriggered: studioState.setOrientation(text, mirror.checked)
+                        }
+                        StudioMenuItem {
+                            text: "Left"
+                            checkable: true
+                            checked: studioState.orientationText.split(" ")[0] === text
+                            onTriggered: studioState.setOrientation(text, mirror.checked)
+                        }
+                    }
                 }
                 CheckBox {
                     id: mirror
                     text: "Mirror"
                     checked: studioState.orientationText.indexOf("Mirrored") >= 0
-                    onToggled: studioState.setOrientation(direction.currentText, checked)
+                    onToggled: studioState.setOrientation(studioState.orientationText.split(" ")[0], checked)
+                    implicitHeight: 34
+                    spacing: 7
+                    indicator: Rectangle {
+                        x: mirror.leftPadding
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 20; height: 20; radius: 5
+                        color: mirror.checked ? Studio.Theme.selected : Studio.Theme.surface
+                        border.color: mirror.checked ? Studio.Theme.accent : Studio.Theme.border
+                        Image {
+                            anchors.centerIn: parent
+                            width: 14; height: 14
+                            visible: mirror.checked
+                            source: Qt.resolvedUrl("../assets/icons/check.svg")
+                        }
+                    }
+                    contentItem: Text {
+                        leftPadding: mirror.indicator.width + mirror.spacing
+                        text: mirror.text
+                        color: Studio.Theme.primaryText
+                        font.family: Studio.Theme.fontFamily
+                        font.pixelSize: 12
+                        verticalAlignment: Text.AlignVCenter
+                    }
                 }
             }
             StudioButton {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
-                text: "■  Stop playback"
-                enabled: studioState.previewName !== ""
-                onClicked: studioState.stopPlayback()
+                text: studioState.playbackRequested ? "■  Stop playback" : "▶  Start playback"
+                accent: enabled
+                enabled: studioState.hasSelection
+                onClicked: studioState.togglePlayback()
             }
             Text {
                 Layout.fillWidth: true

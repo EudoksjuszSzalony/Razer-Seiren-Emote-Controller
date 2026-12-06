@@ -118,8 +118,8 @@ Item {
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 76
-                height: 76
+                width: 84
+                height: 84
                 radius: 7
                 color: root.previewReady ? "#101A12" : "#101311"
                 opacity: 0.96
@@ -131,15 +131,15 @@ Item {
                 anchors.centerIn: parent
                 columns: 8
                 rows: 8
-                spacing: 2
+                spacing: 1
 
                 Repeater {
                     model: 64
                     Rectangle {
                         required property int index
-                        width: 7
-                        height: 7
-                        radius: 1.4
+                        width: 9
+                        height: 9
+                        radius: 0.7
                         color: root.colors && root.colors.length > index
                                ? root.colors[index] : "#141A16"
                         border.width: 1

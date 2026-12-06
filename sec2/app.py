@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import sys
+import logging
 
 from PySide6.QtCore import QObject, Property, QMetaObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
@@ -38,6 +39,11 @@ class StudioState(QObject):
         self._config = config
         self._playback = None
         self._path = None
+        self._selected_path = None
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.setInterval(250)
+        self._save_timer.timeout.connect(self._flush_settings)
         self._generation = 0
         self._device_status = "Preview only"
         self._playing = False
@@ -88,8 +94,11 @@ class StudioState(QObject):
 
     @Slot()
     def _pollPlayback(self):
-        with self._playback.lock:
-            status, playing, name, colors, count = self._playback.snapshot
+        generation, status, playing, name, colors, count = self._playback.poll()
+        if generation != self._generation and status != "Playback process stopped":
+            return
+        if playing:
+            name = self._preview_name
         if (status, playing, name) != (self._device_status, self._playing, self._now_playing):
             self._device_status, self._playing, self._now_playing = status, playing, name
             self.statusChanged.emit()
@@ -106,11 +115,34 @@ class StudioState(QObject):
 
     def _save(self):
         if self._playback:
-            try:
-                bridge.save_config(self._config)
-            except OSError:
-                self._status = "Could not save settings"
+            self._save_timer.start()
         self.statusChanged.emit()
+
+    def _flush_settings(self):
+        try:
+            bridge.save_config(self._config)
+            if self._status == "Could not save settings":
+                self._status = "Settings saved"
+        except OSError:
+            logging.exception("Could not save settings to %s", bridge.CONFIG)
+            self._status = "Could not save settings"
+        self.statusChanged.emit()
+
+    @Property(bool, notify=statusChanged)
+    def playbackRequested(self):
+        return self._path is not None
+
+    @Property(bool, notify=previewChanged)
+    def hasSelection(self):
+        return self._selected_path is not None
+
+    @Slot()
+    def togglePlayback(self):
+        if self._path is not None:
+            self.stopPlayback()
+        elif self._selected_path is not None:
+            self.selectPreview(self._selected_path.name)
+
 
     @Slot(float)
     def setBrightness(self, value):
@@ -140,10 +172,10 @@ class StudioState(QObject):
         self._preview_generation += 1
         self._config["last_emote"] = ""
         self._preview_colors = ["#000000"] * 64
-        self._preview_name = ""
-        self._preview_file = ""
         self._preview_frames = 0
         self._preview_status = "Stopped"
+        self._playing = False
+        self._now_playing = ""
         self._preview_ready = False
         self._submit()
         self._save()
@@ -215,6 +247,7 @@ class StudioState(QObject):
             return
 
         self._path = entry.path
+        self._selected_path = entry.path
         self._generation += 1
         self._config["last_emote"] = entry.path.name
         self._submit()
@@ -248,7 +281,7 @@ class StudioState(QObject):
     def _applyPreviewFrame(self, generation, frame):
         if generation != self._preview_generation:
             return
-        if self._playing:
+        if self._playing or self._path is None:
             return
         self._preview_frames = frame.frame_count
         self._preview_colors = list(frame.colors)
@@ -281,6 +314,9 @@ class StudioState(QObject):
     def shutdown(self):
         if self._playback:
             self._poll.stop()
+            if self._save_timer.isActive():
+                self._save_timer.stop()
+                self._flush_settings()
             self._playback.close()
         self._preview_generation += 1
         for worker in tuple(self._preview_workers):
@@ -344,6 +380,7 @@ def main(argv=None):
     ctx.setContextProperty("studioState", state)
     engine.load(QUrl.fromLocalFile(str(QML)))
     if not engine.rootObjects():
+        state.shutdown()
         print("SEC2 QML smoke FAIL: root window could not load", file=sys.stderr)
         return 2
     if args.smoke:
@@ -422,9 +459,12 @@ def main(argv=None):
 
                 # Opening actual popups exercises the custom Basic-style
                 # menu delegates, not just their presence in the QML tree.
+                root.setProperty("width", 1408)
+                root.setProperty("devicePanelOpen", True)
+                app.processEvents()
                 for name in ("libraryActionsMenu", "sortStudioMenu",
-                             "densityStudioMenu"):
-                    menu = root.findChild(QObject, name)
+                             "densityStudioMenu", "orientationStudioMenu"):
+                    menu = (panel if name == "orientationStudioMenu" else root).findChild(QObject, name)
                     assert menu is not None, name
                     assert QMetaObject.invokeMethod(menu, "open"), name
                     app.processEvents()
@@ -438,7 +478,7 @@ def main(argv=None):
                         assert indicators, (name, "no custom indicator")
                         assert all(not bool(i.property("visible")) for i in indicators)
                         ticks = menu.findChildren(QObject, "menuSelectedCheckmark")
-                        assert len(ticks) == 3, (name, len(ticks))
+                        assert len(ticks) == (4 if name == "orientationStudioMenu" else 3), (name, len(ticks))
                         assert sum(bool(t.property("visible")) for t in ticks) == 1, name
                     assert QMetaObject.invokeMethod(menu, "close"), name
                     app.processEvents()
