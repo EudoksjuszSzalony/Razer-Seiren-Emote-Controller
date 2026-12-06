@@ -5,7 +5,7 @@ import multiprocessing as mp
 from queue import Empty, Full
 import time
 import seiren_emote_bridge as bridge
-from sec2.device_preview import frame_colors
+from sec2.device_preview import preview_and_tray_colors
 
 
 class PlaybackWorker:
@@ -22,7 +22,7 @@ class PlaybackWorker:
         self.process = ctx.Process(target=run_playback, args=(
             dict(config), connector, self.commands, self.results, self.closing, self.counters, self.clear_on_exit), daemon=True)
         self.pending = None
-        self.snapshot = (0, "Connecting", False, "", [], 0)
+        self.snapshot = (0, "Connecting", False, "", [], 0, [])
 
     def start(self):
         self.process.start()
@@ -48,7 +48,7 @@ class PlaybackWorker:
         except Empty:
             pass
         if not self.process.is_alive():
-            return (self.snapshot[0], "Playback process stopped", False, "", [], 0)
+            return (self.snapshot[0], "Playback process stopped", False, "", [], 0, [])
         return self.snapshot
 
     def transfer_counts(self):
@@ -78,9 +78,9 @@ def run_playback(config, connector, commands, results, closing, counters, clear_
     last_result = None
     last_publish = 0.0
 
-    def publish(status, playing=False, name="", colors=(), count=0):
+    def publish(status, playing=False, name="", colors=(), count=0, tray_colors=()):
         nonlocal last_result, last_publish
-        result = (generation, status, playing, name, list(colors), count)
+        result = (generation, status, playing, name, list(colors), count, list(tray_colors))
         now = time.monotonic()
         if result == last_result and now - last_publish < .1:
             return
@@ -156,7 +156,8 @@ def run_playback(config, connector, commands, results, closing, counters, clear_
                                 previous = values
                                 last_write = now
                             had_playback = True
-                            publish("Connected", True, path.stem, frame_colors(frame, cfg["brightness"], cfg["transform"]), len(frames))
+                            preview, tray = preview_and_tray_colors(frame, cfg["brightness"], cfg["transform"])
+                            publish("Connected", True, path.stem, preview, len(frames), tray)
                             # Include transport and processing time in the frame period.
                             deadline = max(now + max(.05, duration / cfg["speed"]), time.monotonic())
                     else:

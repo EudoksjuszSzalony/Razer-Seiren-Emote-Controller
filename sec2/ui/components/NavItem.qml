@@ -32,7 +32,7 @@ AbstractButton {
     }
     contentItem: RowLayout {
         spacing: 10
-        Item { Layout.preferredWidth: control.compact ? 1 : 0 }
+        Item { Layout.fillWidth: control.compact; Layout.preferredWidth: 0; visible: control.compact }
         Image {
             source: Qt.resolvedUrl("../assets/icons/" + control.iconName + ".svg")
             sourceSize.width: 19
@@ -52,7 +52,7 @@ AbstractButton {
             elide: Text.ElideRight
             verticalAlignment: Text.AlignVCenter
         }
-        Item { Layout.preferredWidth: control.compact ? 0 : 4 }
+        Item { Layout.fillWidth: control.compact; Layout.preferredWidth: control.compact ? 0 : 4 }
     }
     ToolTip.visible: control.compact && control.hovered
     ToolTip.text: control.labelText

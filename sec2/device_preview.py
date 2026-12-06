@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import math
 
 from PIL import Image
 from PySide6.QtCore import QThread, Signal
@@ -30,12 +31,33 @@ def _selected_frame(path: Path) -> tuple[Image.Image, int]:
         return image.convert("RGBA"), count
 
 
-def frame_colors(frame, brightness, transform):
+# At the minimum hardware setting (10%), preview gain is exactly 35%.
+# Lift midtones separately to compensate for the small LED presentation.
+PREVIEW_GAMMA = math.log(.1) / math.log(.35)
+BASELINE = bridge.inverse_transform(bridge.display_transform("Down", True))
+
+
+def source_colors(frame, transform):
     oriented = bridge.transform_frame(frame, transform)
-    baseline = bridge.display_transform("Down", True)
-    oriented = bridge.transform_frame(oriented, bridge.inverse_transform(baseline))
-    values = bridge.rgb_image_to_values(oriented, brightness ** (1 / 2.2), "normal", False)
-    return tuple(f"#{r:02X}{g:02X}{b:02X}" for r, g, b in values)
+    oriented = bridge.transform_frame(oriented, BASELINE)
+    return bridge.rgb_image_to_values(oriented, 1.0, "normal", False)
+
+
+def preview_gain(brightness):
+    return max(.1, min(1., brightness)) ** (1 / PREVIEW_GAMMA)
+
+
+def preview_and_tray_colors(frame, brightness, transform):
+    values = source_colors(frame, transform)
+    gain = preview_gain(brightness)
+    preview = tuple("#%02X%02X%02X" % tuple(
+        round(255 * (v / 255) ** .8 * gain) for v in pixel) for pixel in values)
+    tray = tuple("#%02X%02X%02X" % tuple(pixel) for pixel in values)
+    return preview, tray
+
+
+def frame_colors(frame, brightness, transform):
+    return preview_and_tray_colors(frame, brightness, transform)[0]
 
 
 def render_preview(path: Path, *, brightness: float, transform: str) -> PreviewFrame:

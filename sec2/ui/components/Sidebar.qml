@@ -26,10 +26,12 @@ Rectangle {
             Layout.bottomMargin: 19
             spacing: 1
             Text {
-                text: root.compact ? "S" : "SEIREN"
+                text: root.compact ? "SEC" : "SEIREN EMOTE"
+                width: parent.width
+                horizontalAlignment: root.compact ? Text.AlignHCenter : Text.AlignLeft
                 color: Studio.Theme.accent
                 font.family: Studio.Theme.fontFamily
-                font.pixelSize: root.compact ? 24 : 19
+                font.pixelSize: root.compact ? 20 : 18
                 font.weight: Font.Bold
             }
             Text {
@@ -93,6 +95,7 @@ Rectangle {
                 anchors.fill: parent
                 anchors.margins: 9
                 spacing: 7
+                Item { visible: root.compact; Layout.fillWidth: true }
                 Image {
                     source: Qt.resolvedUrl("../assets/icons/mic.svg")
                     sourceSize.width: 21
@@ -100,6 +103,7 @@ Rectangle {
                     Layout.preferredWidth: 21
                     Layout.preferredHeight: 21
                 }
+                Item { visible: root.compact; Layout.fillWidth: true }
                 Column {
                     visible: !root.compact
                     Layout.fillWidth: true

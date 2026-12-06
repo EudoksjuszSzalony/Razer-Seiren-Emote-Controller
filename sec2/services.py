@@ -75,10 +75,7 @@ class StudioServices(QObject):
             self.tray = QSystemTrayIcon(icon_from_image(tray_image()), self)
             self.tray.setToolTip("Seiren Emote Controller — Studio")
             self.menu = QMenu()
-            self.menu.addAction("Open Studio", self.showWindow)
-            self.menu.addAction("Start / stop playback", self.state.togglePlayback)
-            self.menu.addSeparator()
-            self.menu.addAction("Exit", self.quit)
+            self._build_tray_menu()
             self.tray.setContextMenu(self.menu)
             self.tray.activated.connect(self._activated)
             self.tray.show()
@@ -94,6 +91,38 @@ class StudioServices(QObject):
         self.timer.start()
         self.changed.emit()
 
+    def _build_tray_menu(self):
+        open_action = self.menu.addAction("Open", self.showWindow)
+        self.menu.setDefaultAction(open_action)
+        self.autostart_action = self.menu.addAction("Autostart")
+        self.autostart_action.setCheckable(True)
+        self.autostart_action.setEnabled(self.autostartAvailable)
+        self.autostart_action.triggered.connect(self.setAutostart)
+        self.clear_action = self.menu.addAction("Clear display on exit")
+        self.clear_action.setCheckable(True)
+        self.clear_action.triggered.connect(lambda checked: self.state.setSetting("clear_on_exit", checked))
+        self.animated_action = self.menu.addAction("Animated tray")
+        self.animated_action.setCheckable(True)
+        self.animated_action.triggered.connect(lambda checked: self.state.setSetting("animated_tray", checked))
+        self.menu.addSeparator()
+        self.update_action = self.menu.addAction("Check for updates", self._check_from_tray)
+        self.menu.addAction("Exit", self.quit)
+        self.menu.aboutToShow.connect(self._sync_tray_menu)
+        self.state.statusChanged.connect(self._sync_tray_menu)
+        self.changed.connect(self._sync_tray_menu)
+        self._sync_tray_menu()
+
+    def _check_from_tray(self):
+        self.showWindow()
+        self.window.setProperty("currentPage", "settings")
+        self.checkUpdates()
+
+    def _sync_tray_menu(self):
+        self.autostart_action.setChecked(self.autostart)
+        self.clear_action.setChecked(self.state.clearOnExit)
+        self.animated_action.setChecked(self.state.animatedTray)
+        self.update_action.setEnabled(not self.updateBusy)
+
     def _settings_changed(self):
         enabled = self.state._config["update_check"]
         if enabled and not self._automatic_enabled:
@@ -108,7 +137,7 @@ class StudioServices(QObject):
     def _refresh_tray(self):
         if self.tray is None:
             return
-        colors = tuple(self.state.previewColors) if self.state._config.get("animated_tray") and self.state.previewReady and self.state.playing else ()
+        colors = tuple(self.state.trayColors) if self.state._config.get("animated_tray") and self.state.previewReady and self.state.playing else ()
         if colors == self._tray_colors:
             return
         self._tray_colors = colors

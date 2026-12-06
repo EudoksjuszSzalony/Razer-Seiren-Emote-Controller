@@ -42,14 +42,17 @@ class PlaybackProcessTests(unittest.TestCase):
             first = Image.new("RGB", (8, 8), "red")
             second = Image.new("RGB", (8, 8), "blue")
             first.save(path, save_all=True, append_images=[second], duration=70, loop=0)
-            cfg = dict(bridge.DEFAULT_CONFIG, brightness=1)
+            cfg = dict(bridge.DEFAULT_CONFIG, brightness=.1)
             worker = PlaybackWorker(cfg, FakeConnector(str(log)))
             worker.start()
             try:
                 worker.submit(path, 1, cfg)
                 limit = time.monotonic() + 10
                 while time.monotonic() < limit:
-                    if worker.poll()[2]:
+                    snapshot = worker.poll()
+                    if snapshot[2]:
+                        self.assertIn(snapshot[4][0], ("#590000", "#000059"))
+                        self.assertIn(snapshot[6][0], ("#FF0000", "#0000FF"))
                         break
                     time.sleep(.02)
                 else:

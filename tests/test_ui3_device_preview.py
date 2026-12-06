@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from PIL import Image
-from sec2.device_preview import render_preview
+from sec2.device_preview import render_preview, preview_and_tray_colors, preview_gain
 
 
 class DevicePreviewTests(unittest.TestCase):
@@ -25,6 +25,19 @@ class DevicePreviewTests(unittest.TestCase):
         self.assertEqual(len(preview.colors), 64)
         self.assertEqual(preview.colors[0], "#BA0000")
         self.assertEqual(preview.colors[-1], "#00BA00")
+
+    def test_preview_floor_and_full_brightness_tray(self):
+        frame = Image.new("RGB", (8, 8), (255, 128, 0))
+        self.assertAlmostEqual(preview_gain(.1), .35)
+        dim, tray = preview_and_tray_colors(frame, .1, "flip_v")
+        bright, tray_full = preview_and_tray_colors(frame, 1, "flip_v")
+        self.assertEqual(dim[0][:3], "#59")
+        self.assertEqual(bright[0][:3], "#FF")
+        self.assertGreater(int(bright[0][3:5], 16), 128)
+        self.assertEqual(tray, tray_full)
+        self.assertEqual(tray[0], "#FF8000")
+        black, _ = preview_and_tray_colors(Image.new("RGB", (8, 8)), .1, "flip_v")
+        self.assertEqual(set(black), {"#000000"})
 
     def test_orientation_matches_existing_backend_transform(self):
         image = Image.new("RGB", (8, 8), (0, 0, 0))

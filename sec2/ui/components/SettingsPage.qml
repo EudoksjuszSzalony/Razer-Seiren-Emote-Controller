@@ -52,7 +52,6 @@ ScrollView {
                 }
             }
         }
-        StudioButton { text: "Exit application"; Layout.leftMargin: 20; onClicked: studioServices.quit() }
         Item { Layout.preferredHeight: 12 }
     }
 }

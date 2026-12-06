@@ -35,7 +35,7 @@ Rectangle {
                     model: 64
                     Rectangle {
                         required property int index
-                        width: 5; height: 5
+                        width: 6; height: 6
                         color: studioState.previewColors[index] || "#000000"
                     }
                 }

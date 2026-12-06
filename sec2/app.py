@@ -69,6 +69,7 @@ class StudioState(QObject):
         self._preview_file = ""
         self._preview_frames = 0
         self._preview_colors = ["#000000"] * 64
+        self._tray_colors = []
         self._preview_status = "Select an emote to preview"
         self._preview_ready = False
         self._preview_generation = 0
@@ -104,7 +105,7 @@ class StudioState(QObject):
 
     @Slot()
     def _pollPlayback(self):
-        generation, status, playing, name, colors, count = self._playback.poll()
+        generation, status, playing, name, colors, count, tray_colors = self._playback.poll()
         counts = self._playback.transfer_counts()
         for key, old, new in zip(("frames_rendered", "transfers_ok", "transfer_failures"), self._last_counts, counts):
             self.telemetry.count(key, max(0, new - old))
@@ -123,8 +124,9 @@ class StudioState(QObject):
                 self.telemetry.count("playback_starts" if playing else "playback_stops")
             self._device_status, self._playing, self._now_playing = status, playing, name
             self.statusChanged.emit()
-        if playing and (colors != self._preview_colors or self._preview_status != "Live playback"):
+        if playing and (colors != self._preview_colors or tray_colors != self._tray_colors or self._preview_status != "Live playback"):
             self._preview_colors = colors
+            self._tray_colors = tray_colors
             self._preview_frames = count
             self._preview_ready = True
             self._preview_status = "Live playback"
@@ -217,6 +219,7 @@ class StudioState(QObject):
         self._preview_generation += 1
         self._config["last_emote"] = ""
         self._preview_colors = ["#000000"] * 64
+        self._tray_colors = []
         self._preview_frames = 0
         self._preview_status = "Stopped"
         self._playing = False
@@ -270,6 +273,10 @@ class StudioState(QObject):
     def previewColors(self):
         return self._preview_colors
 
+    @Property("QVariantList", notify=previewChanged)
+    def trayColors(self):
+        return self._tray_colors
+
     @Property(str, notify=previewChanged)
     def previewStatus(self):
         return self._preview_status
@@ -306,6 +313,7 @@ class StudioState(QObject):
         self._preview_file = entry.path.name
         self._preview_frames = 0
         self._preview_colors = ["#000000"] * 64
+        self._tray_colors = []
         self._preview_status = "Rendering selected emote…"
         self._preview_ready = False
         self.previewChanged.emit()
@@ -343,6 +351,7 @@ class StudioState(QObject):
         if generation != self._preview_generation:
             return
         self._preview_colors = ["#000000"] * 64
+        self._tray_colors = []
         self._preview_status = "Preview unavailable"
         self._preview_ready = False
         self.previewChanged.emit()
@@ -481,9 +490,14 @@ def main(argv=None):
                     assert item is not None and item.property("visible"), page
                 root.setProperty("currentPage", "library")
                 app.processEvents()
+                from PySide6.QtWidgets import QMenu
+                services.menu = QMenu()
+                services._build_tray_menu()
+                assert [a.text() for a in services.menu.actions()] == ["Open", "Autostart", "Clear display on exit", "Animated tray", "", "Check for updates", "Exit"]
                 old = state.clearOnExit
                 state.setSetting("clear_on_exit", not old)
                 assert state.clearOnExit != old
+                assert services.clear_action.isChecked() == state.clearOnExit
                 state.setSetting("clear_on_exit", old)
                 seen_columns = set()
                 for density in range(3):

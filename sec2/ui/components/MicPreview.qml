@@ -118,8 +118,8 @@ Item {
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 84
-                height: 84
+                width: 88
+                height: 88
                 radius: 7
                 color: root.previewReady ? "#101A12" : "#101311"
                 opacity: 0.96
@@ -137,14 +137,13 @@ Item {
                     model: 64
                     Rectangle {
                         required property int index
-                        width: 9
-                        height: 9
+                        width: 10
+                        height: 10
                         radius: 0.7
                         color: root.colors && root.colors.length > index
                                ? root.colors[index] : "#141A16"
-                        border.width: 1
-                        border.color: color === "#000000" ? "#202721" : color
-                        opacity: color === "#000000" ? 0.42 : 1.0
+                        border.width: 0
+                        opacity: 1.0
                     }
                 }
             }
