@@ -5,6 +5,7 @@ import "../theme" as Studio
 
 Rectangle {
     id: root
+    signal collapseRequested()
     color: Studio.Theme.devicePanel
     border.color: Studio.Theme.border
     border.width: 1
@@ -24,12 +25,27 @@ Rectangle {
             width: parent.width
             spacing: 9
 
-            Text {
-                text: "Device preview"
-                color: Studio.Theme.primaryText
-                font.family: Studio.Theme.fontFamily
-                font.pixelSize: 13
-                font.weight: Font.DemiBold
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Text {
+                    text: "Device preview"
+                    Layout.fillWidth: true
+                    color: Studio.Theme.primaryText
+                    font.family: Studio.Theme.fontFamily
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                }
+
+                StudioIconButton {
+                    id: collapseButton
+                    objectName: "collapseDeviceButton"
+                    glyph: Qt.resolvedUrl("../assets/icons/panel-collapse.svg")
+                    hint: "Collapse device preview"
+                    subtle: true
+                    onClicked: root.collapseRequested()
+                }
             }
             Text {
                 text: "○  Device connection not started"

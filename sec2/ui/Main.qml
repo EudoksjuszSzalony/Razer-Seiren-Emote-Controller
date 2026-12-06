@@ -6,7 +6,7 @@ import "theme" as Studio
 
 ApplicationWindow {
     id: root
-    title: "Seiren Emote Controller " + studioState.version + " — Razer Next Studio (preview)"
+    title: "Seiren Emote Controller " + studioState.previewVersion + " — Razer Next Studio (preview)"
     visible: true
     width: 1280
     height: 765
@@ -18,6 +18,26 @@ ApplicationWindow {
     property bool devicePanelOpen: true
     readonly property bool compactNavigation: width < 1250
     readonly property bool compactDevice: width < 1000
+    readonly property bool showCompactBar: compactDevice || !devicePanelOpen
+
+    function showDevicePreview() {
+        if (compactDevice)
+            previewDrawer.open()
+        else
+            devicePanelOpen = true
+    }
+
+    function collapseDevicePreview() {
+        if (compactDevice)
+            previewDrawer.close()
+        else
+            devicePanelOpen = false
+    }
+
+    onCompactDeviceChanged: {
+        if (!compactDevice)
+            previewDrawer.close()
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -28,7 +48,7 @@ ApplicationWindow {
             Layout.preferredWidth: root.compactNavigation ? 72 : 202
             compact: root.compactNavigation
             currentPage: root.currentPage
-            version: studioState.version
+            version: studioState.previewVersion
             onPageSelected: function(page) { root.currentPage = page }
         }
         Rectangle {
@@ -46,9 +66,6 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: root.currentPage === "library"
-                panelOpen: root.devicePanelOpen
-                canTogglePanel: !root.compactDevice
-                onTogglePanel: root.devicePanelOpen = !root.devicePanelOpen
             }
             PlaceholderPage {
                 Layout.fillWidth: true
@@ -66,19 +83,45 @@ ApplicationWindow {
                            : "The existing USM support flow remains available in the classic application."
             }
             CompactBar {
-                visible: root.compactDevice
+                objectName: "bottomDeviceBar"
+                visible: root.showCompactBar
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.compactDevice ? 55 : 0
+                Layout.preferredHeight: visible ? 68 : 0
+                onPreviewRequested: root.showDevicePreview()
             }
         }
         DevicePanel {
+            objectName: "desktopDevicePanel"
             visible: !root.compactDevice && root.devicePanelOpen
             Layout.fillHeight: true
             Layout.preferredWidth: visible ? 310 : 0
-            Layout.leftMargin: visible ? 0 : 0
             Layout.rightMargin: visible ? 9 : 0
             Layout.topMargin: visible ? 9 : 0
             Layout.bottomMargin: visible ? 9 : 0
+            onCollapseRequested: root.collapseDevicePreview()
+        }
+    }
+
+    Drawer {
+        id: previewDrawer
+        objectName: "devicePreviewDrawer"
+        parent: Overlay.overlay
+        edge: Qt.RightEdge
+        width: Math.min(350, root.width - 28)
+        height: root.height
+        modal: true
+        interactive: root.compactDevice
+        padding: 8
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            color: Studio.Theme.navigation
+            border.color: Studio.Theme.border
+            border.width: 1
+        }
+        contentItem: DevicePanel {
+            objectName: "drawerDevicePanel"
+            onCollapseRequested: previewDrawer.close()
         }
     }
 }

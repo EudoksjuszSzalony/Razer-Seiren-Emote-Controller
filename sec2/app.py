@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import sys
 
-from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, QMetaObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog
 import seiren_emote_bridge as bridge
 from emote_importer import EMOTES_DIR
 from media_library import import_user_media
+from sec2.build_version import preview_version
 from sec2.models import EmoteFilterModel, EmoteLibraryModel
 from sec2.thumbnail_provider import EmoteThumbnailProvider
 
@@ -37,12 +38,18 @@ class StudioState(QObject):
         self._orientation = direction + (" · Mirrored" if mirror else "")
         try:
             self._version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
-        except OSError:
+            self._preview_version = preview_version(ROOT)
+        except (OSError, ValueError):
             self._version = "development"
+            self._preview_version = "development"
 
     @Property(str, constant=True)
     def version(self):
         return self._version
+
+    @Property(str, constant=True)
+    def previewVersion(self):
+        return self._preview_version
 
     @Property(str, constant=True)
     def brightnessText(self):
@@ -118,8 +125,8 @@ def main(argv=None):
         return 2
     if args.smoke:
         root = engine.rootObjects()[0]
-        if state.version not in (root.property("title") or ""):
-            print("SEC2 QML smoke FAIL: application version binding", file=sys.stderr)
+        if state.previewVersion not in (root.property("title") or ""):
+            print("SEC2 QML smoke FAIL: preview version binding", file=sys.stderr)
             return 3
 
         def verify_layout():
@@ -147,7 +154,50 @@ def main(argv=None):
                         assert cell_width >= target or cols == 1
                         seen_columns.add(cols)
                 assert len(seen_columns) >= 3, seen_columns
-            except (AssertionError, TypeError, ValueError) as error:
+
+                # Manual collapse must reclaim the right panel's width;
+                # the lower bar must provide a working Preview affordance.
+                panel = root.findChild(QObject, "desktopDevicePanel")
+                bar = root.findChild(QObject, "bottomDeviceBar")
+                drawer = root.findChild(QObject, "devicePreviewDrawer")
+                assert panel is not None and bar is not None and drawer is not None
+
+                root.setProperty("width", 1408)
+                root.setProperty("devicePanelOpen", True)
+                app.processEvents()
+                assert bool(panel.property("visible"))
+                assert not bool(bar.property("visible"))
+
+                root.setProperty("devicePanelOpen", False)
+                app.processEvents()
+                assert not bool(panel.property("visible"))
+                assert bool(bar.property("visible"))
+                assert QMetaObject.invokeMethod(root, "showDevicePreview")
+                app.processEvents()
+                assert bool(panel.property("visible"))
+                assert not bool(bar.property("visible"))
+
+                root.setProperty("width", 880)
+                app.processEvents()
+                assert not bool(panel.property("visible"))
+                assert bool(bar.property("visible"))
+                assert QMetaObject.invokeMethod(root, "showDevicePreview")
+                app.processEvents()
+                assert bool(drawer.property("visible"))
+                assert QMetaObject.invokeMethod(root, "collapseDevicePreview")
+
+                # Opening actual popups exercises the custom Basic-style
+                # menu delegates, not just their presence in the QML tree.
+                for name in ("libraryActionsMenu", "sortStudioMenu",
+                             "densityStudioMenu"):
+                    menu = root.findChild(QObject, name)
+                    assert menu is not None, name
+                    assert QMetaObject.invokeMethod(menu, "open"), name
+                    app.processEvents()
+                    assert bool(menu.property("visible")), name
+                    assert QMetaObject.invokeMethod(menu, "close"), name
+                    app.processEvents()
+            except (AssertionError, TypeError, ValueError, RuntimeError) as error:
                 print(f"SEC2 QML smoke FAIL: responsive grid {error}", file=sys.stderr)
                 app.exit(5)
                 return

@@ -5,11 +5,8 @@ import "../theme" as Studio
 
 Rectangle {
     id: root
-    property bool panelOpen: true
-    property bool canTogglePanel: true
     property int density: 1
     property string selectedFile: ""
-    signal togglePanel()
     color: Studio.Theme.background
 
     ColumnLayout {
@@ -48,14 +45,36 @@ Rectangle {
                 accent: true
                 onClicked: studioState.addEmotes()
             }
-            StudioButton {
-                visible: root.canTogglePanel
-                text: root.panelOpen ? "»" : "«"
-                subdued: true
-                implicitWidth: 34
-                ToolTip.visible: hovered
-                ToolTip.text: root.panelOpen ? "Hide device panel" : "Show device panel"
-                onClicked: root.togglePanel()
+            StudioIconButton {
+                id: libraryActionsButton
+                glyph: Qt.resolvedUrl("../assets/icons/more-horizontal.svg")
+                hint: "Library actions"
+                onClicked: manageMenu.open()
+
+                StudioMenu {
+                    id: manageMenu
+                    objectName: "libraryActionsMenu"
+                    x: libraryActionsButton.width - width
+                    y: libraryActionsButton.height + 5
+                    StudioMenuItem {
+                        text: "Open media folder"
+                        onTriggered: studioState.openMediaFolder()
+                    }
+                    StudioMenuItem {
+                        text: "Refresh library"
+                        onTriggered: studioState.refreshLibrary()
+                    }
+                    MenuSeparator {
+                        contentItem: Rectangle {
+                            implicitHeight: 1
+                            color: Studio.Theme.border
+                        }
+                    }
+                    StudioMenuItem {
+                        text: "Import Streamer Companion"
+                        enabled: false
+                    }
+                }
             }
         }
 
@@ -81,18 +100,7 @@ Rectangle {
                 }
                 onTextChanged: libraryFilter.query = text
             }
-            StudioButton {
-                text: "⋯"
-                implicitWidth: 36
-                onClicked: manageMenu.open()
-                Menu {
-                    id: manageMenu
-                    MenuItem { text: "Open media folder"; onTriggered: studioState.openMediaFolder() }
-                    MenuItem { text: "Refresh library"; onTriggered: studioState.refreshLibrary() }
-                    MenuSeparator {}
-                    MenuItem { text: "Import Streamer Companion (classic UI)"; enabled: false }
-                }
-            }
+
         }
         Shortcut {
             sequence: "Ctrl+F"
@@ -130,27 +138,65 @@ Rectangle {
             }
             Item { Layout.fillWidth: true }
             StudioButton {
+                id: sortButton
                 visible: root.width >= 630
                 text: "Sort: " + (libraryFilter.sortMode === "default" ? "Default"
                               : libraryFilter.sortMode === "name-asc" ? "Name A–Z" : "Name Z–A") + " ▾"
                 subdued: true
                 onClicked: sortMenu.open()
-                Menu {
+                StudioMenu {
                     id: sortMenu
-                    MenuItem { text: "Default order"; onTriggered: libraryFilter.sortMode = "default" }
-                    MenuItem { text: "Name A–Z"; onTriggered: libraryFilter.sortMode = "name-asc" }
-                    MenuItem { text: "Name Z–A"; onTriggered: libraryFilter.sortMode = "name-desc" }
+                    objectName: "sortStudioMenu"
+                    x: sortButton.width - width
+                    y: sortButton.height + 5
+                    StudioMenuItem {
+                        text: "Default order"
+                        checkable: true
+                        checked: libraryFilter.sortMode === "default"
+                        onTriggered: libraryFilter.sortMode = "default"
+                    }
+                    StudioMenuItem {
+                        text: "Name A–Z"
+                        checkable: true
+                        checked: libraryFilter.sortMode === "name-asc"
+                        onTriggered: libraryFilter.sortMode = "name-asc"
+                    }
+                    StudioMenuItem {
+                        text: "Name Z–A"
+                        checkable: true
+                        checked: libraryFilter.sortMode === "name-desc"
+                        onTriggered: libraryFilter.sortMode = "name-desc"
+                    }
                 }
             }
             StudioButton {
+                id: densityButton
                 text: ["Compact", "Standard", "Large"][root.density] + " ▾"
                 subdued: true
                 onClicked: densityMenu.open()
-                Menu {
+                StudioMenu {
                     id: densityMenu
-                    MenuItem { text: "Compact"; onTriggered: root.density = 0 }
-                    MenuItem { text: "Standard"; onTriggered: root.density = 1 }
-                    MenuItem { text: "Large"; onTriggered: root.density = 2 }
+                    objectName: "densityStudioMenu"
+                    x: densityButton.width - width
+                    y: densityButton.height + 5
+                    StudioMenuItem {
+                        text: "Compact"
+                        checkable: true
+                        checked: root.density === 0
+                        onTriggered: root.density = 0
+                    }
+                    StudioMenuItem {
+                        text: "Standard"
+                        checkable: true
+                        checked: root.density === 1
+                        onTriggered: root.density = 1
+                    }
+                    StudioMenuItem {
+                        text: "Large"
+                        checkable: true
+                        checked: root.density === 2
+                        onTriggered: root.density = 2
+                    }
                 }
             }
         }
