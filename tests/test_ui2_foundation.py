@@ -47,6 +47,52 @@ class StudioFoundationTests(unittest.TestCase):
         self.assertEqual(self.proxy.visibleCount, 0)
         self.assertEqual(self.model.count, 3)
 
+    def test_legacy_numbered_names_are_readable_but_searchable(self):
+        from sec2.models import display_emote_name
+
+        self.assertEqual(display_emote_name("003_FaceTongue_A"), "FaceTongue A")
+        self.assertEqual(display_emote_name("001_GG"), "GG")
+        self.assertEqual(display_emote_name("SimpleName"), "SimpleName")
+        (self.folder / "007_DealWithIt_A.gif").write_bytes(b"mock")
+        self.model.refresh()
+        self.assertEqual(self.model.entry_at(0).name, "DealWithIt A")
+        self.proxy.query = "007"
+        self.assertEqual(self.proxy.visibleCount, 1)
+        self.proxy.query = "deal"
+        self.assertEqual(self.proxy.visibleCount, 1)
+
+    def test_sorting_keeps_original_order_available(self):
+        (self.folder / "001_Zebra.gif").write_bytes(b"mock")
+        (self.folder / "002_Alpha.png").write_bytes(b"mock")
+        self.model.refresh()
+
+        def visible_names():
+            return [
+                self.proxy.data(self.proxy.index(i, 0), self.model.NAME)
+                for i in range(self.proxy.rowCount())
+            ]
+
+        original = ["Zebra", "Alpha", "Heart", "Other", "Smile"]
+        self.assertEqual(visible_names(), original)
+        self.proxy.sortMode = "name-asc"
+        self.assertEqual(visible_names(), sorted(original, key=str.casefold))
+        self.proxy.sortMode = "name-desc"
+        self.assertEqual(visible_names(), sorted(original, key=str.casefold, reverse=True))
+        self.proxy.sortMode = "default"
+        self.assertEqual(visible_names(), original)
+
+    def test_metadata_model_can_handle_more_than_1000_files(self):
+        for number in range(1100):
+            (self.folder / f"{number:04d}_Synthetic_{number}.png").touch()
+        self.model.refresh()
+        self.assertEqual(self.model.count, 1103)
+        self.proxy.query = "Synthetic"
+        self.assertEqual(self.proxy.visibleCount, 1100)
+        self.proxy.category = "animated"
+        self.assertEqual(self.proxy.visibleCount, 0)
+        self.proxy.category = "static"
+        self.assertEqual(self.proxy.visibleCount, 1100)
+
     def test_role_url_is_local_file_url(self):
         index = self.model.index(0, 0)
         self.assertEqual(self.model.data(index, self.model.NAME), "Heart")

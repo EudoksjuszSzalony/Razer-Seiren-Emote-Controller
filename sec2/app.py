@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 from pathlib import Path
 import sys
@@ -113,11 +114,43 @@ def main(argv=None):
         print("SEC2 QML smoke FAIL: root window could not load", file=sys.stderr)
         return 2
     if args.smoke:
-        title = engine.rootObjects()[0].property("title") or ""
-        if state.version not in title:
+        root = engine.rootObjects()[0]
+        if state.version not in (root.property("title") or ""):
             print("SEC2 QML smoke FAIL: application version binding", file=sys.stderr)
             return 3
-        QTimer.singleShot(120, app.quit)
+
+        def verify_layout():
+            """Exercise responsive QML layout at three densities and breakpoints."""
+            grid = root.findChild(QObject, "emoteGrid")
+            library = root.findChild(QObject, "libraryPage")
+            if grid is None or library is None:
+                print("SEC2 QML smoke FAIL: missing library/grid", file=sys.stderr)
+                app.exit(4)
+                return
+            try:
+                seen_columns = set()
+                for density in range(3):
+                    library.setProperty("density", density)
+                    for width in (720, 960, 1000, 1249, 1250, 1408, 1920):
+                        root.setProperty("width", width)
+                        app.processEvents()
+                        view_width = float(grid.property("width"))
+                        cols = int(grid.property("columnCount"))
+                        cell_width = float(grid.property("cellWidth"))
+                        target = int(grid.property("preferredCellWidth"))
+                        assert view_width > 100, (width, view_width)
+                        assert cols == max(1, math.floor(view_width / target))
+                        assert abs(cols * cell_width - view_width) < 0.1
+                        assert cell_width >= target or cols == 1
+                        seen_columns.add(cols)
+                assert len(seen_columns) >= 3, seen_columns
+            except (AssertionError, TypeError, ValueError) as error:
+                print(f"SEC2 QML smoke FAIL: responsive grid {error}", file=sys.stderr)
+                app.exit(5)
+                return
+            app.quit()
+
+        QTimer.singleShot(180, verify_layout)
     result = app.exec()
     if args.smoke and result == 0:
         print("SEC2 QML smoke PASS")

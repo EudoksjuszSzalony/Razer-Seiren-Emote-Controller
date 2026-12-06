@@ -7,10 +7,14 @@ AbstractButton {
     id: control
     property string emoteName: ""
     property url emoteUrl: ""
+    property string fileName: ""
     property bool isAnimated: false
     property bool selected: false
 
     hoverEnabled: true
+    ToolTip.visible: hovered && fileName !== ""
+    ToolTip.text: fileName
+    ToolTip.delay: 650
     background: Rectangle {
         radius: 9
         color: control.selected ? Studio.Theme.selected
@@ -19,12 +23,12 @@ AbstractButton {
         border.color: control.selected ? Studio.Theme.accent : Studio.Theme.border
     }
     contentItem: ColumnLayout {
-        spacing: 1
+        spacing: 3
         Item { Layout.fillHeight: true }
         Image {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: Math.min(control.width - 22, control.height * 0.48)
-            Layout.preferredHeight: Math.min(control.width - 22, control.height * 0.48)
+            Layout.preferredWidth: Math.max(8, Math.min(control.width - 20, control.height * 0.48))
+            Layout.preferredHeight: Math.max(8, Math.min(control.width - 20, control.height * 0.48))
             source: control.emoteUrl
             asynchronous: true
             cache: true
@@ -40,7 +44,7 @@ AbstractButton {
             text: control.emoteName
             color: Studio.Theme.primaryText
             font.family: Studio.Theme.fontFamily
-            font.pixelSize: 11
+            font.pixelSize: control.width < 105 ? 10 : 12
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
@@ -51,7 +55,7 @@ AbstractButton {
             text: control.isAnimated ? "Animated" : "Static"
             color: control.isAnimated ? Studio.Theme.accent : Studio.Theme.secondaryText
             font.family: Studio.Theme.fontFamily
-            font.pixelSize: 9
+            font.pixelSize: 10
             horizontalAlignment: Text.AlignHCenter
         }
         Item { Layout.fillHeight: true }

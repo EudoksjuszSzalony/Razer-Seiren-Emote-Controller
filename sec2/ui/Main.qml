@@ -42,6 +42,7 @@ ApplicationWindow {
             spacing: 0
 
             EmoteLibrary {
+                objectName: "libraryPage"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: root.currentPage === "library"

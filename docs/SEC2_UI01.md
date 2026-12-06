@@ -17,8 +17,18 @@ Status: **development preview only**, not a shipped feature or working HID repla
 - Left navigation, library, device panel and a compact layout. Navigation pages
   that are not integrated display honest placeholders.
 - Resizable GridView with reuseItems, asynchronous Qt Image thumbnails, three
-  density modes and metadata-only filtering. This is the initial design for UI-02,
+  density modes and metadata-only filtering. Columns now fill the usable library
+  viewport: tile width is recomputed from actual available width, without leaving
+  an unused strip along the right side. Changing density/width does not re-scan
+  the directory; Qt retains its image cache. This is an UI-02 layout improvement,
   not a measured optimized cache.
+- Legacy numbered filenames (e.g. 003_FaceTongue_A) are displayed as readable
+  names (FaceTongue A), without renaming any media. Search still matches either
+  name or original numeric filename, and tooltip reveals the filename.
+- Filter chips use the approved muted green selection rather than a solid neon
+  accent, preserving the bright accent for primary actions.
+- Sorting supports original filename order, name A–Z, name Z–A. Selected tile
+  is tracked by filename so sorting/filtering cannot highlight a different file.
 - Library reads the existing Emotes directory. Import PNG/GIF via the established
   media_library function, refresh and Open media folder are available.
 - Read-only brightness/speed/orientation shown from real legacy config. Device
@@ -40,6 +50,9 @@ For offscreen QML load validation (PowerShell):
     .\.venv-ui2\Scripts\python.exe sec2_preview.py --smoke
     Remove-Item Env:\QT_QPA_PLATFORM
 
+The smoke check loads QML and probes the library grid at widths from 720 to
+1920 DIP for all three densities; it checks column count and full-width fit.
+
 To run model tests:
 
     .\.venv-ui2\Scripts\python.exe -m unittest tests/test_ui2_foundation.py -v
@@ -47,7 +60,7 @@ To run model tests:
 ## Not yet integrated / not claimed
 
 - Playback, live 8×8 RGB data, connection/reconnect, HID transport.
-- Import Streamer Companion, Favorites, sorting and USM/tray/updater pages.
+- Import Streamer Companion, Favorites and USM/tray/updater pages.
 - A final accurate Seiren Emote SVG and hardware-verified preview.
 - Dedicated bounded thumbnail cache, background import worker and benchmark
   results (frame time, p95/p99, GPU, HID jitter, 157/1000+ library performance).
@@ -58,8 +71,8 @@ not report what the physical microphone currently displays.
 
 ## Next stages
 
-UI-02: async image/cache workers, virtualization/density stress tests, import
-and filters UX; UI-03: verified microphone artwork and frame preview; UI-04:
+UI-02: async image/cache workers, real-library resize/FPS stress tests,
+scroll position preservation, import and filters UX; UI-03: verified microphone artwork and frame preview; UI-04:
 existing playback/HID adapter without changing controller behavior; UI-05/06:
 settings, support, tray, updater, installer, migration and regression tests.
 

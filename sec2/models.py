@@ -3,10 +3,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+import re
 
 from PySide6.QtCore import QAbstractListModel, QModelIndex, Property, QSortFilterProxyModel, Qt, QUrl, Signal
 
 from media_library import LIBRARY_SUFFIXES
+
+
+def display_emote_name(stem: str) -> str:
+    """Make numbered legacy filenames readable without renaming stored media."""
+    name = re.sub(r"^\d+_", "", stem).replace("_", " ").strip()
+    return name or stem
 
 
 @dataclass(frozen=True)
@@ -74,7 +81,7 @@ class EmoteLibraryModel(QAbstractListModel):
         except (FileNotFoundError, PermissionError, OSError):
             files = []
         entries = [
-            EmoteEntry(path=p, name=p.stem, animated=p.suffix.lower() == ".gif")
+            EmoteEntry(path=p, name=display_emote_name(p.stem), animated=p.suffix.lower() == ".gif")
             for p in files
         ]
         self.beginResetModel()
@@ -88,12 +95,14 @@ class EmoteFilterModel(QSortFilterProxyModel):
 
     queryChanged = Signal()
     categoryChanged = Signal()
+    sortModeChanged = Signal()
     visibleCountChanged = Signal()
 
     def __init__(self, source: EmoteLibraryModel, parent=None):
         super().__init__(parent)
         self._query = ""
         self._category = "all"
+        self._sort_mode = "default"
         self.setDynamicSortFilter(True)
         self.setSourceModel(source)
         for signal in (self.modelReset, self.rowsInserted, self.rowsRemoved,
@@ -126,6 +135,26 @@ class EmoteFilterModel(QSortFilterProxyModel):
             self.categoryChanged.emit()
             self.visibleCountChanged.emit()
 
+    @Property(str, notify=sortModeChanged)
+    def sortMode(self):
+        return self._sort_mode
+
+    @sortMode.setter
+    def sortMode(self, value):
+        if value not in ("default", "name-asc", "name-desc"):
+            value = "default"
+        if value == self._sort_mode:
+            return
+        self._sort_mode = value
+        if value == "default":
+            self.sort(-1)  # Keep the original numbered file order.
+        else:
+            self.setSortRole(EmoteLibraryModel.NAME)
+            order = (Qt.SortOrder.AscendingOrder if value == "name-asc"
+                     else Qt.SortOrder.DescendingOrder)
+            self.sort(0, order)
+        self.sortModeChanged.emit()
+
     @Property(int, notify=visibleCountChanged)
     def visibleCount(self):
         return self.rowCount()
@@ -139,7 +168,8 @@ class EmoteFilterModel(QSortFilterProxyModel):
 
     def filterAcceptsRow(self, source_row, source_parent):
         entry = self.sourceModel().entry_at(source_row)
-        if self._query and self._query not in entry.name.casefold():
+        if (self._query and self._query not in entry.name.casefold()
+                and self._query not in entry.path.stem.casefold()):
             return False
         if self._category == "animated" and not entry.animated:
             return False

@@ -8,6 +8,7 @@ Rectangle {
     property bool panelOpen: true
     property bool canTogglePanel: true
     property int density: 1
+    property string selectedFile: ""
     signal togglePanel()
     color: Studio.Theme.background
 
@@ -101,26 +102,43 @@ Rectangle {
             spacing: 5
             StudioButton {
                 text: "All emotes"
-                accent: libraryFilter.category === "all"
+                filterSelected: libraryFilter.category === "all"
+                subdued: true
                 onClicked: libraryFilter.category = "all"
             }
             StudioButton {
                 text: "Animated"
-                accent: libraryFilter.category === "animated"
+                filterSelected: libraryFilter.category === "animated"
+                subdued: true
                 onClicked: libraryFilter.category = "animated"
             }
             StudioButton {
                 text: "Static"
-                accent: libraryFilter.category === "static"
+                filterSelected: libraryFilter.category === "static"
+                subdued: true
                 onClicked: libraryFilter.category = "static"
             }
             StudioButton {
                 text: "Favorites"
+                subdued: true
                 enabled: false
                 ToolTip.visible: hovered
                 ToolTip.text: "Planned for UI-02"
             }
             Item { Layout.fillWidth: true }
+            StudioButton {
+                visible: root.width >= 630
+                text: "Sort: " + (libraryFilter.sortMode === "default" ? "Default"
+                              : libraryFilter.sortMode === "name-asc" ? "Name A–Z" : "Name Z–A") + " ▾"
+                subdued: true
+                onClicked: sortMenu.open()
+                Menu {
+                    id: sortMenu
+                    MenuItem { text: "Default order"; onTriggered: libraryFilter.sortMode = "default" }
+                    MenuItem { text: "Name A–Z"; onTriggered: libraryFilter.sortMode = "name-asc" }
+                    MenuItem { text: "Name Z–A"; onTriggered: libraryFilter.sortMode = "name-desc" }
+                }
+            }
             StudioButton {
                 text: ["Compact", "Standard", "Large"][root.density] + " ▾"
                 subdued: true
@@ -140,10 +158,17 @@ Rectangle {
 
             GridView {
                 id: grid
+                objectName: "emoteGrid"
                 anchors.fill: parent
                 clip: true
                 model: libraryFilter
-                cellWidth: [102, 122, 150][root.density]
+
+                // Fit complete columns into the current viewport. Reflow only the
+                // GridView layout; delegate images retain the same cached source.
+                readonly property int preferredCellWidth: [102, 122, 150][root.density]
+                readonly property int columnCount: Math.max(1,
+                    Math.floor(Math.max(0, width) / preferredCellWidth))
+                cellWidth: width > 0 ? width / columnCount : preferredCellWidth
                 cellHeight: [119, 140, 171][root.density]
                 currentIndex: -1
                 reuseItems: true
@@ -158,9 +183,14 @@ Rectangle {
                     height: grid.cellHeight - 8
                     emoteName: model.emoteName
                     emoteUrl: model.emoteUrl
+                    fileName: model.fileName
                     isAnimated: model.isAnimated
-                    selected: grid.currentIndex === index
-                    onClicked: grid.currentIndex = index
+                    // A stable file identity survives proxy sorting and filtering.
+                    selected: root.selectedFile === model.fileName
+                    onClicked: {
+                        root.selectedFile = model.fileName
+                        grid.currentIndex = index
+                    }
                 }
             }
             ColumnLayout {
