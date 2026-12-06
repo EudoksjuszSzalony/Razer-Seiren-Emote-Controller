@@ -9,7 +9,12 @@ AbstractButton {
     property url emoteUrl: ""
     property string fileName: ""
     property bool isAnimated: false
+    property int frameCount: -1
     property bool selected: false
+    // Integer 8-pixel increments avoid the blurry half-pixel edges of
+    // fractional image scaling. Tile size and thumbnail scale together.
+    readonly property int previewSize: 8 * Math.max(1,
+        Math.floor(Math.max(8, Math.min(width - 18, height - 46)) / 8))
 
     hoverEnabled: true
     ToolTip.visible: hovered && fileName !== ""
@@ -27,15 +32,18 @@ AbstractButton {
         Item { Layout.fillHeight: true }
         Image {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: Math.max(8, Math.min(control.width - 20, control.height * 0.48))
-            Layout.preferredHeight: Math.max(8, Math.min(control.width - 20, control.height * 0.48))
+            objectName: "pixelPreview"
+            Layout.preferredWidth: control.previewSize
+            Layout.preferredHeight: control.previewSize
             source: control.emoteUrl
             asynchronous: true
             cache: true
             smooth: false
+            mipmap: false
+            antialiasing: false
             fillMode: Image.PreserveAspectFit
-            sourceSize.width: 64
-            sourceSize.height: 64
+            // Do not request a 64x64 decode. The provider gives us the native
+            // 8x8 frame; the GPU performs nearest-neighbor enlargement.
         }
         Text {
             Layout.fillWidth: true
@@ -52,8 +60,11 @@ AbstractButton {
         }
         Text {
             Layout.fillWidth: true
-            text: control.isAnimated ? "Animated" : "Static"
-            color: control.isAnimated ? Studio.Theme.accent : Studio.Theme.secondaryText
+            text: control.frameCount < 0 ? "Reading…"
+                : control.frameCount === 0 ? "Unreadable"
+                : control.frameCount === 1 ? "Static"
+                : control.frameCount + " frames"
+            color: control.frameCount > 1 ? Studio.Theme.accent : Studio.Theme.secondaryText
             font.family: Studio.Theme.fontFamily
             font.pixelSize: 10
             horizontalAlignment: Text.AlignHCenter

@@ -17,6 +17,7 @@ import seiren_emote_bridge as bridge
 from emote_importer import EMOTES_DIR
 from media_library import import_user_media
 from sec2.models import EmoteFilterModel, EmoteLibraryModel
+from sec2.thumbnail_provider import EmoteThumbnailProvider
 
 ROOT = Path(__file__).resolve().parents[1]
 QML = Path(__file__).resolve().parent / "ui" / "Main.qml"
@@ -101,7 +102,9 @@ def main(argv=None):
     filtered = EmoteFilterModel(model, parent=app)
     state = StudioState(model)
     state.setParent(app)
+    app.aboutToQuit.connect(model.shutdown)
     engine = QQmlApplicationEngine()
+    engine.addImageProvider("secemotes", EmoteThumbnailProvider(EMOTES_DIR))
     engine.warnings.connect(lambda warnings: [
         print("QML: " + warning.toString(), file=sys.stderr) for warning in warnings
     ])

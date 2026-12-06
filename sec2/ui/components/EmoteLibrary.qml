@@ -35,6 +35,9 @@ Rectangle {
                 }
                 Text {
                     text: libraryModel.count + " emotes in your collection"
+                          + (libraryModel.pendingCount > 0
+                             ? "  ·  Reading frames: " + libraryModel.pendingCount
+                             : "")
                     color: Studio.Theme.secondaryText
                     font.family: Studio.Theme.fontFamily
                     font.pixelSize: 11
@@ -184,6 +187,7 @@ Rectangle {
                     emoteName: model.emoteName
                     emoteUrl: model.emoteUrl
                     fileName: model.fileName
+                    frameCount: model.frameCount
                     isAnimated: model.isAnimated
                     // A stable file identity survives proxy sorting and filtering.
                     selected: root.selectedFile === model.fileName
