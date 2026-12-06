@@ -240,6 +240,7 @@ Rectangle {
                     onClicked: {
                         root.selectedFile = model.fileName
                         grid.currentIndex = index
+                        studioState.selectPreview(model.fileName)
                     }
                 }
             }

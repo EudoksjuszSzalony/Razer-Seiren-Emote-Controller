@@ -48,8 +48,11 @@ Rectangle {
                 Layout.fillWidth: true
             }
             Text {
-                text: "○  UI preview · HID inactive"
-                color: Studio.Theme.warning
+                text: studioState.previewName !== ""
+                      ? "Preview: " + studioState.previewName
+                      : "○  UI preview · HID inactive"
+                color: studioState.previewName !== ""
+                       ? Studio.Theme.secondaryText : Studio.Theme.warning
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 9
                 elide: Text.ElideRight
@@ -86,7 +89,7 @@ Rectangle {
                 radius: 2
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1,
-                        parseFloat(studioState.brightnessText) / 100))
+                        studioState.brightnessValue))
                     height: parent.height
                     radius: 2
                     color: Studio.Theme.accent
@@ -121,7 +124,7 @@ Rectangle {
                 radius: 2
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1,
-                        (parseFloat(studioState.speedText) - 0.25) / 2.75))
+                        (studioState.speedValue - 0.25) / 2.75))
                     height: parent.height
                     radius: 2
                     color: Studio.Theme.accent

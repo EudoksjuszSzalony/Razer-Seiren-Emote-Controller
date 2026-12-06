@@ -17,6 +17,7 @@ import seiren_emote_bridge as bridge
 from emote_importer import EMOTES_DIR
 from media_library import import_user_media
 from sec2.build_version import preview_version
+from sec2.device_preview import PreviewDecodeWorker
 from sec2.models import EmoteFilterModel, EmoteLibraryModel
 from sec2.thumbnail_provider import EmoteThumbnailProvider
 
@@ -26,16 +27,28 @@ QML = Path(__file__).resolve().parent / "ui" / "Main.qml"
 
 class StudioState(QObject):
     statusChanged = Signal()
+    previewChanged = Signal()
 
     def __init__(self, model: EmoteLibraryModel):
         super().__init__()
         self._model = model
         self._status = "Library ready"
         config = bridge.read_config()
-        self._brightness = f"{round(config['brightness'] * 100)}%"
-        self._speed = f"{config['speed']:.2f}×"
-        direction, mirror = bridge.display_controls(config["transform"])
+        self._brightness_value = float(config["brightness"])
+        self._speed_value = float(config["speed"])
+        self._transform = config["transform"]
+        self._brightness = f"{round(self._brightness_value * 100)}%"
+        self._speed = f"{self._speed_value:.2f}×"
+        direction, mirror = bridge.display_controls(self._transform)
         self._orientation = direction + (" · Mirrored" if mirror else "")
+        self._preview_name = ""
+        self._preview_file = ""
+        self._preview_frames = 0
+        self._preview_colors = ["#000000"] * 64
+        self._preview_status = "Select an emote to preview"
+        self._preview_ready = False
+        self._preview_generation = 0
+        self._preview_workers: set[PreviewDecodeWorker] = set()
         try:
             self._version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
             self._preview_version = preview_version(ROOT)
@@ -55,17 +68,123 @@ class StudioState(QObject):
     def brightnessText(self):
         return self._brightness
 
+    @Property(float, constant=True)
+    def brightnessValue(self):
+        return self._brightness_value
+
     @Property(str, constant=True)
     def speedText(self):
         return self._speed
+
+    @Property(float, constant=True)
+    def speedValue(self):
+        return self._speed_value
 
     @Property(str, constant=True)
     def orientationText(self):
         return self._orientation
 
+    @Property(str, notify=previewChanged)
+    def previewName(self):
+        return self._preview_name
+
+    @Property(str, notify=previewChanged)
+    def previewFile(self):
+        return self._preview_file
+
+    @Property(int, notify=previewChanged)
+    def previewFrameCount(self):
+        return self._preview_frames
+
+    @Property("QVariantList", notify=previewChanged)
+    def previewColors(self):
+        return self._preview_colors
+
+    @Property(str, notify=previewChanged)
+    def previewStatus(self):
+        return self._preview_status
+
+    @Property(bool, notify=previewChanged)
+    def previewReady(self):
+        return self._preview_ready
+
     @Property(str, notify=statusChanged)
     def status(self):
         return self._status
+
+    @Slot(str)
+    def selectPreview(self, filename):
+        entry = self._model.entry_by_filename(filename)
+        if entry is None:
+            self._preview_status = "Preview source is no longer available"
+            self._preview_ready = False
+            self.previewChanged.emit()
+            return
+
+        self._preview_generation += 1
+        generation = self._preview_generation
+        for worker in tuple(self._preview_workers):
+            worker.requestInterruption()
+
+        self._preview_name = entry.name
+        self._preview_file = entry.path.name
+        self._preview_frames = 0
+        self._preview_colors = ["#000000"] * 64
+        self._preview_status = "Rendering selected emote…"
+        self._preview_ready = False
+        self.previewChanged.emit()
+
+        worker = PreviewDecodeWorker(
+            generation,
+            entry.path,
+            self._brightness_value,
+            self._transform,
+        )
+        self._preview_workers.add(worker)
+        worker.ready.connect(self._applyPreviewFrame)
+        worker.failed.connect(self._previewFailed)
+        worker.finished.connect(self._previewWorkerFinished)
+        worker.start()
+
+    @Slot(int, object)
+    def _applyPreviewFrame(self, generation, frame):
+        if generation != self._preview_generation:
+            return
+        self._preview_frames = frame.frame_count
+        self._preview_colors = list(frame.colors)
+        self._preview_status = (
+            "Static · selected preview"
+            if frame.frame_count <= 1
+            else f"{frame.frame_count} frames · frame 2 preview"
+        )
+        self._preview_ready = True
+        self.previewChanged.emit()
+
+    @Slot(int, str)
+    def _previewFailed(self, generation, message):
+        if generation != self._preview_generation:
+            return
+        self._preview_colors = ["#000000"] * 64
+        self._preview_status = "Preview unavailable"
+        self._preview_ready = False
+        self.previewChanged.emit()
+
+    @Slot()
+    def _previewWorkerFinished(self):
+        worker = self.sender()
+        if worker in self._preview_workers:
+            self._preview_workers.discard(worker)
+        if worker is not None:
+            worker.deleteLater()
+
+    @Slot()
+    def shutdown(self):
+        self._preview_generation += 1
+        for worker in tuple(self._preview_workers):
+            worker.requestInterruption()
+        for worker in tuple(self._preview_workers):
+            worker.wait()
+        self._preview_workers.clear()
 
     @Slot()
     def refreshLibrary(self):
@@ -109,6 +228,7 @@ def main(argv=None):
     filtered = EmoteFilterModel(model, parent=app)
     state = StudioState(model)
     state.setParent(app)
+    app.aboutToQuit.connect(state.shutdown)
     app.aboutToQuit.connect(model.shutdown)
     engine = QQmlApplicationEngine()
     engine.addImageProvider("secemotes", EmoteThumbnailProvider(EMOTES_DIR))
@@ -185,6 +305,11 @@ def main(argv=None):
                 app.processEvents()
                 assert bool(drawer.property("visible"))
                 assert QMetaObject.invokeMethod(root, "collapseDevicePreview")
+
+                device_previews = root.findChildren(QObject, "seirenDevicePreview")
+                assert len(device_previews) >= 2
+                assert all(int(item.property("pixelCount")) == 64
+                           for item in device_previews)
 
                 preview_button = root.findChild(QObject, "previewDeviceButton")
                 assert preview_button is not None

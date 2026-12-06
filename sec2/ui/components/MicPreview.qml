@@ -3,79 +3,160 @@ import "../theme" as Studio
 
 Item {
     id: root
-    implicitWidth: 240
-    implicitHeight: 204
+    objectName: "seirenDevicePreview"
+    property var colors: []
+    property bool previewReady: false
+    readonly property int pixelCount: 64
 
+    implicitWidth: 250
+    implicitHeight: 250
+
+    // Subtle ground shadow.
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
-        x: 0
-        y: 1
-        width: 99
-        height: 139
-        radius: 28
-        color: "#202723"
+        y: 231
+        width: 150
+        height: 8
+        radius: 4
+        color: "#0A0D0B"
+        opacity: 0.75
+    }
+
+    // Round desk stand, represented front-on.
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 218
+        width: 150
+        height: 14
+        radius: 7
+        color: "#242A26"
         border.width: 1
-        border.color: "#3C4B40"
+        border.color: "#3A443D"
+    }
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 209
+        width: 48
+        height: 14
+        radius: 6
+        color: "#303733"
+        border.width: 1
+        border.color: "#404A43"
+    }
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 174
+        width: 18
+        height: 38
+        radius: 5
+        color: "#343B36"
+    }
+
+    // Main lower body.
+    Rectangle {
+        id: body
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 109
+        width: 112
+        height: 73
+        radius: 14
+        color: "#242925"
+        border.width: 1
+        border.color: "#3A443D"
 
         Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.top
-            anchors.topMargin: 8
-            width: parent.width - 13
-            height: 92
-            radius: 20
-            color: "#171C19"
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 9
+            color: "#2C322E"
+            opacity: 0.8
+        }
+
+        Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            text: "RAZER"
+            color: "#48554B"
+            font.family: Studio.Theme.fontFamily
+            font.pixelSize: 9
+            font.weight: Font.DemiBold
+            font.letterSpacing: 2.2
+        }
+    }
+
+    // Upper capsule / front grille.
+    Rectangle {
+        id: capsule
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 4
+        width: 112
+        height: 112
+        radius: 15
+        color: "#171B18"
+        border.width: 1
+        border.color: "#424C44"
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 7
+            radius: 10
+            color: "#101311"
             border.width: 1
-            border.color: "#354037"
+            border.color: "#303832"
+
+            // One cached SVG texture instead of hundreds of QML grille dots.
+            Image {
+                anchors.fill: parent
+                anchors.margins: 6
+                source: Qt.resolvedUrl("../assets/grille-pattern.svg")
+                fillMode: Image.Stretch
+                opacity: 0.72
+                asynchronous: true
+                cache: true
+            }
+
+            Rectangle {
+                anchors.centerIn: parent
+                width: 76
+                height: 76
+                radius: 7
+                color: root.previewReady ? "#101A12" : "#101311"
+                opacity: 0.96
+            }
+
             Grid {
+                id: matrix
+                objectName: "deviceMatrix"
                 anchors.centerIn: parent
                 columns: 8
                 rows: 8
-                spacing: 2.5
+                spacing: 2
+
                 Repeater {
                     model: 64
                     Rectangle {
-                        width: 5
-                        height: 5
-                        radius: 1
-                        color: "#2B332D"
+                        required property int index
+                        width: 7
+                        height: 7
+                        radius: 1.4
+                        color: root.colors && root.colors.length > index
+                               ? root.colors[index] : "#141A16"
+                        border.width: 1
+                        border.color: color === "#000000" ? "#202721" : color
+                        opacity: color === "#000000" ? 0.42 : 1.0
                     }
                 }
             }
         }
-        Text {
-            anchors.horizontalCenter: parent.horizontalCenter
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 12
-            text: "RAZER"
-            font.pixelSize: 9
-            font.letterSpacing: 2
-            color: "#5B6E5F"
+            height: 5
+            color: "#303731"
+            opacity: 0.7
         }
-    }
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 139
-        width: 12
-        height: 35
-        radius: 3
-        color: "#333C34"
-    }
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 169
-        width: 107
-        height: 12
-        radius: 6
-        color: "#303A33"
-    }
-    Rectangle {
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 179
-        width: 126
-        height: 13
-        radius: 6
-        color: "#202923"
-        border.color: "#38473B"
     }
 }

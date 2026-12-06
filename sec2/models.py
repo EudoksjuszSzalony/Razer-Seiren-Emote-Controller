@@ -135,6 +135,12 @@ class EmoteLibraryModel(QAbstractListModel):
     def entry_at(self, row: int):
         return self._entries[row]
 
+    def entry_by_filename(self, filename: str):
+        for entry in self._entries:
+            if entry.path.name == filename:
+                return entry
+        return None
+
     def refresh(self):
         """Reconcile files; reuse n_frames for unchanged (name, mtime, size)."""
         self._generation += 1

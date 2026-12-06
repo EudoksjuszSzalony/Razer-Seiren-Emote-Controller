@@ -55,8 +55,10 @@ Rectangle {
             }
             MicPreview {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 197
-                Layout.topMargin: 8
+                Layout.preferredHeight: 250
+                Layout.topMargin: 4
+                colors: studioState.previewColors
+                previewReady: studioState.previewReady
             }
             Text {
                 Layout.alignment: Qt.AlignHCenter
@@ -81,25 +83,37 @@ Rectangle {
                 color: Studio.Theme.border
             }
             Text {
-                text: "N O W  P L A Y I N G"
+                text: "S E L E C T E D   P R E V I E W"
                 color: Studio.Theme.secondaryText
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 9
             }
             Text {
-                text: "Not available in UI preview"
+                text: studioState.previewName !== ""
+                      ? studioState.previewName : "Select an emote"
                 color: Studio.Theme.primaryText
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 12
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+                Layout.fillWidth: true
             }
             Text {
-                text: "Playback / HID integration is planned for UI-04"
-                color: Studio.Theme.secondaryText
+                text: studioState.previewStatus
+                color: studioState.previewReady
+                       ? Studio.Theme.secondaryText : Studio.Theme.warning
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 10
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
-                Layout.bottomMargin: 9
+            }
+            Text {
+                text: "UI PREVIEW · NOT PLAYING · HID INACTIVE"
+                color: Studio.Theme.subdued
+                font.family: Studio.Theme.fontFamily
+                font.pixelSize: 8
+                font.letterSpacing: 0.6
+                Layout.bottomMargin: 7
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -117,13 +131,11 @@ Rectangle {
                     font.pixelSize: 11
                 }
             }
-            Slider {
+            StudioValueBar {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 18
-                enabled: false
-                from: 0.1
-                to: 1.0
-                value: parseFloat(studioState.brightnessText) / 100
+                value: studioState.brightnessValue
+                minimum: 0.1
+                maximum: 1.0
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -141,13 +153,11 @@ Rectangle {
                     font.pixelSize: 11
                 }
             }
-            Slider {
+            StudioValueBar {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 18
-                enabled: false
-                from: 0.25
-                to: 3.0
-                value: parseFloat(studioState.speedText)
+                value: studioState.speedValue
+                minimum: 0.25
+                maximum: 3.0
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -185,7 +195,9 @@ Rectangle {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
                 horizontalAlignment: Text.AlignHCenter
-                text: "Static silhouette · 64-pixel preview in UI-03"
+                text: studioState.previewReady
+                      ? "64-pixel preview uses current brightness and orientation"
+                      : "64-pixel matrix ready · choose an emote in the library"
                 color: Studio.Theme.subdued
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 9
