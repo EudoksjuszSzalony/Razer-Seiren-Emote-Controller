@@ -36,7 +36,7 @@ class ReleasePublishingTests(unittest.TestCase):
             self.assertNotIn(password,good.stdout+good.stderr)
 
     def draft(self):
-        v='1.2.1'
+        v=u.current_version()
         d='sha256:'+'a'*64
         a={'state':'uploaded','digest':d,'size':2000000}
         r={'tag_name':'v'+v,'draft':True,'prerelease':False,'target_commitish':'b'*40,'assets':[
