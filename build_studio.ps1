@@ -46,6 +46,14 @@ if ($InstallerOnly) {
     if ((Get-Content -LiteralPath $Stamp -Raw).Trim() -cne (Get-PackageIdentity)) { throw 'Packaged files changed since the full build' }
     Write-Host 'PASS: existing packaged tree verified; skipping Python build'
 } else {
+    # Avoid rebuilding an onedir tree while its DLLs are mapped by Windows.
+    $applicationPath = Join-Path $DistRoot 'SeirenEmoteController.exe'
+    $running = @(Get-Process -Name SeirenEmoteController -ErrorAction SilentlyContinue | Where-Object {
+        $_.Path -and ([IO.Path]::GetFullPath($_.Path) -ieq [IO.Path]::GetFullPath($applicationPath))
+    })
+    if ($running.Count -gt 0) {
+        throw 'Close the packaged Studio Preview using Exit in the system tray before rebuilding.'
+    }
     $CleanFlags = @()
     if ($Clean) { $CleanFlags = @('--clean') }
     if (Test-Path -LiteralPath $Stamp) { Remove-Item -LiteralPath $Stamp -Force }
@@ -62,7 +70,7 @@ ExecOrFail 'Unit tests' { & $PythonExe -m unittest discover -s tests -v }
 ExecOrFail 'Validate support public key' { & $PythonExe -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric import rsa; k=serialization.load_pem_public_key(Path('support_public.pem').read_bytes()); assert isinstance(k,rsa.RSAPublicKey) and k.key_size==3072" }
 ExecOrFail 'Validate update public key' { & $PythonExe -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey; assert isinstance(serialization.load_pem_public_key(Path('update_public.pem').read_bytes()),Ed25519PublicKey)" }
 ExecOrFail 'PyInstaller' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onedir --windowed --collect-submodules truststore --name SeirenEmoteController --distpath $DistPath --workpath build/studio-work @StudioFlags --icon build_assets/app.ico --add-data 'emote_manifest.json;.' --add-data 'support_public.pem;.' --add-data 'update_public.pem;.' --add-data 'VERSION;.' sec2_preview.py }
-$application = Join-Path $PSScriptRoot "$DistRoot/SeirenEmoteController.exe"
+$application = Join-Path $DistRoot "SeirenEmoteController.exe"
 if (!(Test-Path $application)) { throw "Packaged application missing: $application" }
 Write-Host "Packaged application: $application"
 ExecOrFail 'Build isolated update helper' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onefile --windowed --collect-submodules truststore --name SECUpdateHelper --distpath build/update-helper --workpath build/update-work --add-data 'VERSION;.' --add-data 'update_public.pem;.' sec_update_helper.py }
