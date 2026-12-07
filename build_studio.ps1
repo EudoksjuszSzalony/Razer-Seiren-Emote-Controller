@@ -67,7 +67,12 @@ if ($InstallerOnly) {
     }
     $PythonExe = (Resolve-Path -LiteralPath $PythonExe).Path
     ExecOrFail 'Verify build interpreter' { & $PythonExe -c "import sys,struct; print(sys.executable,sys.version); assert sys.version_info[:2] in ((3,12),(3,13)) and struct.calcsize('P')==8, 'Expected Python 3.12 or 3.13 x64'" }
-ExecOrFail 'Install build dependencies' { & $PythonExe -m pip install --only-binary=hidapi -r requirements-openrgb.txt -r requirements-ui2.txt 'pyinstaller>=6.11,<7' }
+$ConstraintFlags = @()
+if ($Stable -and $Version -eq '2.0.0') {
+    $ConstraintFlags = @('-c','requirements-studio-release.txt')
+    ExecOrFail 'Verify audited stable interpreter' { & $PythonExe -c "import sys; assert sys.version_info[:3]==(3,13,15), 'SEC 2.0.0 audit targets Python 3.13.15'" }
+}
+ExecOrFail 'Install build dependencies' { & $PythonExe -m pip install --only-binary=hidapi @ConstraintFlags -r requirements-openrgb.txt -r requirements-ui2.txt 'pyinstaller>=6.11,<7' }
 ExecOrFail 'Generate application icon' { & $PythonExe tools/create_icon.py }
 ExecOrFail 'Unit tests' { & $PythonExe -m unittest discover -s tests -v }
 

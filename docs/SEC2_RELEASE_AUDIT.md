@@ -4,7 +4,7 @@ Status: **BLOCKED for public redistribution; release candidate preparation only.
 Scope: 1.2.1-11 Windows x64 frozen package, RCU-OPSL, Python 3.13.15,
 PySide6 6.12.1, 138 DLL/PYD/EXE files and 29 build distributions.
 The final CI package must be audited again if dependencies differ (CI
-currently uses Python 3.12 and floating version ranges).
+now selects Python 3.13.15 for VERSION=2.0.0 and constrains audited dependencies).
 
 ## Inventory findings
 
@@ -19,7 +19,7 @@ currently uses Python 3.12 and floating version ranges).
 | hidapi | 0.15.0, four wheel notice files, compiled HID binding | Verify selected license and bundled native library |
 | pystray / openrgb-python | 0.19.5 LGPLv3 / 0.3.8 GPLv3 | Preserve license and exact corresponding source for distributed modules |
 | pywebview / pythonnet / clr_loader | 5.4 / 3.2.1 / 0.3.1 | WebView2 managed/native DLLs and browser interop shipped; verify Microsoft redistribution terms and embedded components |
-| proxy_tools | 0.1.0 MIT classifier, zero wheel notice files | Missing upstream copyright/permission notice; verify whether frozen module is shipped and obtain notice |
+| proxy_tools | 0.1.0 MIT classifier, zero wheel notice files | Frozen archive confirms shipped; installed source equals PyPI sdist and upstream commit db43f1e; source header says BSD, upstream BSD notice now included |
 | cffi / six / truststore / packaging / typing_extensions | 2.1.1 / 1.17.0 / 0.10.5 / 26.4 / 4.16.0 | Wheel notices available; confirm frozen module inventory |
 | PyInstaller | 6.22.3 | Bootloader and frozen helper included; verify exception and notices |
 | Microsoft VC runtime | MSVCP140, VCRUNTIME140 DLL families | Verify exact redistribution provenance and terms |
@@ -69,3 +69,37 @@ Official references:
    Do not substitute the unsigned local lab installer for the CI artifact.
 
 No tag, production key use or public release during this preparation.
+
+## Source collection evidence (RCU-OPSL)
+
+Six Qt/PySide 6.12.1 archives were downloaded and matched their official
+SHA-256 sidecars; retained with JSON inventory at
+`C:\Users\CyberCAD\Documents\SEC2-SourceAudit-6.12.1`.
+
+| Archive | SHA-256 |
+|---|---|
+| qtbase | cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53 |
+| qtdeclarative | 91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc |
+| qtsvg | 6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1 |
+| qtimageformats | 20a40732228cf0734c5b2335d4a816c1cab97dcdcc6d13073c0b1065e1c6c608 |
+| qtscxml | d86c009901920732e7e579b2bf50e6d6b9e9b64c6f70b75e494eb68b98fd95d5 |
+| pyside-setup | 0aa1cc6fccad1a3d326c01a793597d2c7cc9c81a9da2c2dd37e5d0bab04f2300 |
+
+19 of 21 Python package source distributions downloaded and matched
+PyPI's published SHA-256. The two packages without matching PyPI sdists
+were retrieved from exact upstream tags: openrgb-python v0.3.8 commit
+7b23654ff7e0fb2e705ea5262fcc24ae2b8bf7fd and pystray v0.19.5 commit
+1907f8681d6d421517c63d94f425f9cdd74d0034. Their source archives and
+PyPI source inventory are retained in the same directory. Correspondence
+with the actual wheels and embedded libraries remains to be verified.
+
+Release-preparation tests: 143/143 on RCU-OPSL. Six release-publishing tests
+also passed with VERSION=2.0.0 in an isolated worktree. The production
+VERSION on develop remains 1.2.1 until approval.
+
+CPython 3.13.15 source archive downloaded from python.org; verified SHA-256
+1e66a7945a48390ee4c2a4268a0e4185884059a13c4aab6d148aa208deea4a76
+matches the official release page. Production candidate dependencies are
+constrained to the inspected versions, but clean CI still requires a binary
+inventory comparison. The pinned runtime is not a claim of current security
+patch status; changes to it require re-audit.

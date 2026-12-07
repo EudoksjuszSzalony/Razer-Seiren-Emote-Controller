@@ -29,3 +29,9 @@ are review starting points, not a substitute for that distribution step.
 - https://download.qt.io/archive/qt/
 
 This candidate notice bundle is not a declaration of completed legal review.
+
+The proxy_tools 0.1.0 wheel omits its license file; its installed source
+matches the source distribution and upstream commit
+db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6 (jtushman/proxy_tools).
+Its source header identifies BSD, despite the wheel's MIT classifier.
+The upstream BSD notice is reproduced in proxy_tools-0.1.0-BSD.txt.
