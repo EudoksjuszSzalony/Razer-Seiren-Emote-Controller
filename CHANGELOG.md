@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.0.0 — Studio (release candidate)
+
+- Redesigned Qt Quick UI, responsive library and collapsible live microphone preview.
+- Independent playback process, asynchronous thumbnail metadata and pixel-art rendering.
+- Integrated settings, tray controls, USM report editor and compatible signed updates.
+- In-place migration of 1.x configuration and local library; packaged third-party notices.
+- See [release notes](RELEASE_NOTES_v2.0.0.md).
+
 ## v1.1.0 — 2026-10-12 (animated tray and media workflow)
 
 - Optional live **Animated tray** icon mirroring the current 8×8 GIF/PNG frame, with a 5 FPS cap and persistent preference. Original static tray icon remains the default.

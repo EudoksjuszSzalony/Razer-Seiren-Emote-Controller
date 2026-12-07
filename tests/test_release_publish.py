@@ -35,8 +35,21 @@ class ReleasePublishingTests(unittest.TestCase):
             self.assertNotIn(pem,good.stdout+good.stderr)
             self.assertNotIn(password,good.stdout+good.stderr)
 
-    def draft(self):
-        v=u.current_version()
+    def test_studio_release_gate_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(p, "ROOT", Path(d)):
+            root = Path(d)
+            (root / "docs").mkdir()
+            gate = root / "docs/RELEASE_2.0.0_GATE.json"
+            p.require_redistribution_review("1.2.1")
+            with self.assertRaises(FileNotFoundError):
+                p.require_redistribution_review("2.0.0")
+            gate.write_text('{"version":"2.0.0","redistribution_review":"pending"}')
+            with self.assertRaises(ValueError):
+                p.require_redistribution_review("2.0.0")
+            gate.write_text('{"version":"2.0.0","redistribution_review":"approved","corresponding_source":"verified","source_asset_verification":"verified","source_bundle_sha256":"sha256:' + "a" * 64 + '"}')
+            p.require_redistribution_review("2.0.0")
+
+    def draft(self, v="1.2.1"):
         d='sha256:'+'a'*64
         a={'state':'uploaded','digest':d,'size':2000000}
         r={'tag_name':'v'+v,'draft':True,'prerelease':False,'target_commitish':'b'*40,'assets':[
@@ -50,6 +63,19 @@ class ReleasePublishingTests(unittest.TestCase):
         r['assets'][1]['digest']='sha256:'+'c'*64
         with self.assertRaises(ValueError):p.check_release(r,v,'b'*40,d)
 
+    def test_studio_source_bundle_must_match_reviewed_digest(self):
+        r, v, d = self.draft("2.0.0")
+        source_digest = "sha256:" + "c" * 64
+        with patch.object(p, "require_redistribution_review", return_value=source_digest):
+            with self.assertRaisesRegex(ValueError, "source bundle"):
+                p.check_release(r, v, "b" * 40, d)
+            r["assets"].append({"name": "SeirenEmoteController_Source_2.0.0.zip",
+                                "state": "uploaded", "digest": source_digest, "size": 5000000})
+            self.assertEqual(p.check_release(r, v, "b" * 40, d), d)
+            r["assets"][-1]["digest"] = "sha256:" + "d" * 64
+            with self.assertRaisesRegex(ValueError, "source bundle"):
+                p.check_release(r, v, "b" * 40, d)
+
     def test_published_release_never_modified(self):
         r,v,d=self.draft()
         r['draft']=False
@@ -59,6 +85,6 @@ class ReleasePublishingTests(unittest.TestCase):
     def test_download_rejects_mismatched_ci_artifact(self):
         r,v,d=self.draft()
         env={'RELEASE_VERSION':v,'RELEASE_ID':'1','RELEASE_TARGET':'b'*40,'RELEASE_DIGEST':d,'BUILD_RUN_ID':'2'}
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,env), patch.object(p,'releases',return_value=[r]), patch.object(p,'api',return_value=r), patch.object(p,'gh'), patch.object(p,'digest',return_value='sha256:'+'c'*64):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,env), patch.object(p,'releases',return_value=[r]), patch.object(p,'api',return_value=r), patch.object(p,'gh'), patch.object(p,'digest',return_value='sha256:'+'c'*64), patch.object(p,'context',return_value=(v,'1','b'*40,d,'2')):
             with self.assertRaisesRegex(ValueError,'differs from successful CI artifact'):
                 p.download(Path(tmp)/'stage')

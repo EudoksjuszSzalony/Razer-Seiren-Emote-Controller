@@ -21,6 +21,16 @@ def collect(package):
     for file in (ROOT / "licenses").glob("*.txt"):
         shutil.copy2(file, target / file.name)
     shutil.copy2(ROOT / "docs/THIRD_PARTY_NOTICES.md", target / "README.md")
+    python_root = Path(sys.base_prefix)
+    python_notice = python_root / "LICENSE.txt"
+    if python_notice.is_file():
+        shutil.copy2(python_notice, target / "Python-runtime-LICENSE.txt")
+    elif sys.platform == "win32":
+        raise FileNotFoundError("Missing CPython runtime LICENSE.txt")
+    for notice in ("tcl/tcl8.6/license.terms", "tcl/tk8.6/license.terms"):
+        source = python_root / notice
+        if source.is_file():
+            shutil.copy2(source, target / (source.parent.name + "-license.terms"))
     records = []
     for dist in sorted(metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
         name = dist.metadata["Name"]

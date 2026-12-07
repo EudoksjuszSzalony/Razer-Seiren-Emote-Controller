@@ -20,6 +20,19 @@ def version(v):
     return tuple(map(int, v.split('.')))
 
 
+def require_redistribution_review(v):
+    """Fail closed for Studio until release-specific source and notices are reviewed."""
+    if version(v)[0] < 2:
+        return
+    gate = json.loads((ROOT / ("docs/RELEASE_" + v + "_GATE.json")).read_text(encoding="utf-8"))
+    required = {"version": v, "redistribution_review": "approved",
+                "corresponding_source": "verified", "source_asset_verification": "verified"}
+    source_digest = gate.pop("source_bundle_sha256", "")
+    if gate != required or not re.fullmatch(r"sha256:[0-9a-f]{64}", source_digest):
+        raise ValueError("Studio redistribution/source release gate is not complete")
+    return source_digest
+
+
 def gh(*args):
     return subprocess.check_output(['gh', *args], text=True)
 
@@ -58,7 +71,16 @@ def check_release(r, v, target, expected=None):
         raise ValueError('Release is not the expected stable draft')
     a = assets(r)
     setup = 'SeirenEmoteController_Setup_'+v+'.exe'
-    if set(a)-{setup, ALIAS, MANIFEST, SIGNATURE} or not {setup, ALIAS} <= set(a):
+    allowed = {setup, ALIAS, MANIFEST, SIGNATURE}
+    required = {setup, ALIAS}
+    if version(v)[0] >= 2:
+        source_name = 'SeirenEmoteController_Source_'+v+'.zip'
+        source_digest = require_redistribution_review(v)
+        allowed.add(source_name)
+        required.add(source_name)
+        if source_name not in a or require_digest(a[source_name]) != source_digest:
+            raise ValueError('Missing or mismatched reviewed source bundle')
+    if set(a)-allowed or not required <= set(a):
         raise ValueError('Unexpected release asset set')
     d = require_digest(a[setup])
     if require_digest(a[ALIAS]) != d or (expected is not None and d != expected):
@@ -89,6 +111,7 @@ def prepare():
         return
     if len(drafts) != 1:
         raise ValueError('Ambiguous draft')
+    require_redistribution_review(v)
     r = drafts[0]
     target = r['target_commitish']
     trigger = os.environ.get('BUILD_HEAD', '')
@@ -99,6 +122,10 @@ def prepare():
     if not re.fullmatch('[0-9a-f]{40}', target):
         raise ValueError('Draft must target an exact commit')
     subprocess.run(['git', 'merge-base', '--is-ancestor', target, 'HEAD'], cwd=ROOT, check=True)
+    if version(v)[0] >= 2:
+        target_gate = subprocess.check_output(['git', 'show', target+':docs/RELEASE_'+v+'_GATE.json'], cwd=ROOT, text=True)
+        if json.loads(target_gate) != json.loads((ROOT / ('docs/RELEASE_'+v+'_GATE.json')).read_text(encoding='utf-8')):
+            raise ValueError('Draft source review differs from release checkout')
     source_version = subprocess.check_output(['git', 'show', target+':VERSION'], cwd=ROOT, text=True).strip()
     if source_version != v:
         raise ValueError('Draft source version mismatch')
@@ -143,6 +170,11 @@ def download(stage):
     gh('release','download','v'+v,'--repo',REPO,'--pattern',name,'--dir',str(draft))
     if digest(build/name) != d or digest(draft/name) != d:
         raise ValueError('Draft installer differs from successful CI artifact')
+    if version(v)[0] >= 2:
+        source_name = 'SeirenEmoteController_Source_'+v+'.zip'
+        gh('release','download','v'+v,'--repo',REPO,'--pattern',source_name,'--dir',str(draft))
+        if digest(draft/source_name) != require_redistribution_review(v):
+            raise ValueError('Downloaded source bundle differs from reviewed digest')
     print('PASS: exact draft installer matches CI artifact')
 
 
@@ -150,7 +182,10 @@ def publish(stage):
     sys.path.insert(0,str(ROOT))
     import sec_update as u
     v,rid,target,d,_ = context()
+    require_redistribution_review(v)
     draft = stage/'draft'
+    if version(v)[0] >= 2 and digest(draft/('SeirenEmoteController_Source_'+v+'.zip')) != require_redistribution_review(v):
+        raise ValueError('Source bundle changed after verification')
     name = 'SeirenEmoteController_Setup_'+v+'.exe'
     m = u.validate_manifest((draft/MANIFEST).read_bytes(),(draft/SIGNATURE).read_bytes(),'0.0.0',expected=v)
     u.verify_file(draft/name,m)

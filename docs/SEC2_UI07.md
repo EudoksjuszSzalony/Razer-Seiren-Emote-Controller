@@ -98,3 +98,18 @@ cannot be treated as FPS or physical HID latency. Real V1/V2 comparison,
 CPU/RAM/GPU measurements and connected microphone timing remain open.
 Run tools/Measure-Studio.ps1 on Dominator for a comparable three-run
 synthetic baseline. No production release was made.
+
+## Dominator — 1.2.1-11 synthetic benchmark (user-reported)
+Installer compiled successfully, Inno compile 24.453 s. Three runs per DPI.
+Median results in ms:
+
+| DPI | QML startup | Resize p95 | Resize max | Process total |
+|---|---:|---:|---:|---:|
+| 100% | 540.91 | 21.06 | 23.04 | 1823 |
+| 125% | 554.10 | 20.20 | 22.12 | 1826 |
+| 150% | 545.34 | 21.95 | 24.33 | 1807 |
+| 200% | 540.75 | 18.00 | 23.44 | 1808 |
+
+Synthetic event processing is substantially faster on Dominator than VM;
+it is not a GPU frame timing or V1 versus V2 comparison.
+See SEC2_RELEASE_AUDIT.md and RELEASE_2.0.0_GATE.json for publication gates.
