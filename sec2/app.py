@@ -526,17 +526,22 @@ def main(argv=None):
                 root.setProperty("width", 1408)
                 root.setProperty("devicePanelOpen", True)
                 app.processEvents()
-                assert bool(panel.property("visible"))
-                assert not bool(bar.property("visible"))
+                # Windows may clamp a native window to the available logical
+                # screen width at 200% scaling. Exercise the compact layout
+                # there instead of requiring an impossible desktop width.
+                desktop_available = not bool(root.property("compactDevice"))
+                if desktop_available:
+                    assert bool(panel.property("visible"))
+                    assert not bool(bar.property("visible"))
 
-                root.setProperty("devicePanelOpen", False)
-                app.processEvents()
-                assert not bool(panel.property("visible"))
-                assert bool(bar.property("visible"))
-                assert QMetaObject.invokeMethod(root, "showDevicePreview")
-                app.processEvents()
-                assert bool(panel.property("visible"))
-                assert not bool(bar.property("visible"))
+                    root.setProperty("devicePanelOpen", False)
+                    app.processEvents()
+                    assert not bool(panel.property("visible"))
+                    assert bool(bar.property("visible"))
+                    assert QMetaObject.invokeMethod(root, "showDevicePreview")
+                    app.processEvents()
+                    assert bool(panel.property("visible"))
+                    assert not bool(bar.property("visible"))
 
                 root.setProperty("width", 880)
                 app.processEvents()
@@ -565,7 +570,11 @@ def main(argv=None):
                 app.processEvents()
                 for name in ("libraryActionsMenu", "sortStudioMenu",
                              "densityStudioMenu", "orientationStudioMenu"):
-                    menu = (panel if name == "orientationStudioMenu" else root).findChild(QObject, name)
+                    if name == "orientationStudioMenu" and bool(root.property("compactDevice")):
+                        assert QMetaObject.invokeMethod(root, "showDevicePreview")
+                        app.processEvents()
+                    container = (drawer if bool(root.property("compactDevice")) else panel) if name == "orientationStudioMenu" else root
+                    menu = container.findChild(QObject, name)
                     assert menu is not None, name
                     assert QMetaObject.invokeMethod(menu, "open"), name
                     app.processEvents()
@@ -584,6 +593,8 @@ def main(argv=None):
                     assert QMetaObject.invokeMethod(menu, "close"), name
                     app.processEvents()
             except (AssertionError, TypeError, ValueError, RuntimeError) as error:
+                import traceback
+                traceback.print_exc()
                 print(f"SEC2 QML smoke FAIL: responsive grid {error}", file=sys.stderr)
                 app.exit(5)
                 return
