@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import seiren_emote_bridge as bridge
-from sec2.build_version import preview_version
+from sec2.build_version import preview_version, is_stable_build
 
 
 class MigrationTests(unittest.TestCase):
@@ -33,3 +33,13 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(preview_version(root), "2.0.0-8")
             (root / "sec2" / "STABLE_BUILD").touch()
             self.assertEqual(preview_version(root), "2.0.0")
+
+    def test_preview_version_cannot_be_promoted_by_marker_alone(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "sec2").mkdir()
+            (root / "VERSION").write_text("1.2.1")
+            (root / "sec2" / "PREVIEW_BUILD").write_text("10")
+            (root / "sec2" / "STABLE_BUILD").touch()
+            self.assertFalse(is_stable_build(root))
+            self.assertEqual(preview_version(root), "1.2.1-10")

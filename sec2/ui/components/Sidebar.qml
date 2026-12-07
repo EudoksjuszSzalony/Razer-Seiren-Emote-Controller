@@ -8,6 +8,7 @@ Rectangle {
     property bool compact: false
     property string currentPage: "library"
     property string version: ""
+    property bool stableBuild: false
     signal pageSelected(string page)
 
     implicitWidth: compact ? 72 : 202
@@ -115,7 +116,7 @@ Rectangle {
                         font.pixelSize: 11
                     }
                     Text {
-                        text: "UI preview mode"
+                        text: root.stableBuild ? "RGB LED matrix" : "UI preview mode"
                         color: Studio.Theme.secondaryText
                         font.family: Studio.Theme.fontFamily
                         font.pixelSize: 9
@@ -152,7 +153,7 @@ Rectangle {
             }
             Item { Layout.fillWidth: true }
             Text {
-                text: "Studio preview"
+                text: root.stableBuild ? "Studio" : "Studio preview"
                 color: Studio.Theme.subdued
                 font.family: Studio.Theme.fontFamily
                 font.pixelSize: 9

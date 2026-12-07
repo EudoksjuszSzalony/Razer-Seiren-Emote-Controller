@@ -26,13 +26,17 @@ if ($Stable) {
     Set-Content build/studio/STABLE_BUILD 'stable'
     $StudioFlags += @('--add-data','build/studio/STABLE_BUILD;sec2')
 }
-$Stamp = Join-Path $PSScriptRoot 'build\studio-package-stamp.json'
+$StampName = if ($Stable) { 'studio-stable-package-stamp.json' } else { 'studio-preview-package-stamp.json' }
+$Stamp = Join-Path $PSScriptRoot "build/$StampName"
 
 function Get-PackageIdentity {
     foreach ($file in @('SeirenEmoteController.exe','SECUpdateHelper.exe','_internal\VERSION','_internal\support_public.pem','_internal\update_public.pem','_internal\sec2\PREVIEW_BUILD','_internal\sec2\ui\Main.qml')) {
         if (!(Test-Path -LiteralPath (Join-Path $DistRoot $file) -PathType Leaf)) { throw "Missing packaged file: $file" }
     }
     if ((Get-Content (Join-Path $DistRoot '_internal\VERSION') -Raw).Trim() -ne $Version) { throw 'Packaged VERSION differs from source' }
+    if ((Get-Content (Join-Path $DistRoot '_internal/sec2/PREVIEW_BUILD') -Raw).Trim() -ne $BuildNumber) { throw 'Packaged preview build differs from source' }
+    $hasStableMarker = Test-Path -LiteralPath (Join-Path $DistRoot '_internal/sec2/STABLE_BUILD') -PathType Leaf
+    if ($hasStableMarker -ne [bool]$Stable) { throw 'Incorrect packaged release channel' }
     foreach ($key in @('support_public.pem','update_public.pem')) {
         if ((Get-FileHash -LiteralPath (Join-Path $DistRoot "_internal\$key")).Hash -ne (Get-FileHash -LiteralPath $key).Hash) { throw "Packaged $key differs from source" }
     }

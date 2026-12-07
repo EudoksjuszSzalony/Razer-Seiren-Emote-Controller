@@ -16,7 +16,7 @@ ScrollView {
         Text { text: "Application and Windows integration"; color: Studio.Theme.secondaryText; Layout.leftMargin: 20 }
         SettingsToggle {
             Layout.fillWidth: true; Layout.leftMargin: 20; Layout.rightMargin: 20
-            title: "Start with Windows"; detail: "Use the existing SEC Windows startup registration. Enabling selects Studio Preview."
+            title: "Start with Windows"; detail: "Use the existing SEC Windows startup registration. Enabling selects this installation of SEC."
             checked: studioServices.autostart; enabled: studioServices.autostartAvailable
             onToggled: studioServices.setAutostart(checked)
         }
@@ -44,7 +44,7 @@ ScrollView {
                 anchors.fill: parent; anchors.margins: 14; spacing: 8
                 Text { text: "Updates · " + studioState.previewVersion; color: Studio.Theme.primaryText; font.bold: true }
                 Text { text: studioServices.updateText; color: Studio.Theme.secondaryText }
-                Text { text: studioServices.canInstallUpdates ? "Verified updates are installed only after approval." : "Preview builds do not install production updates automatically."; color: Studio.Theme.secondaryText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Text { text: studioServices.canInstallUpdates ? "Verified updates are installed only after approval." : studioState.stableBuild ? "Install SEC to enable automatic update installation." : "Preview builds do not install production updates automatically."; color: Studio.Theme.secondaryText; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                 Flow {
                     Layout.fillWidth: true; spacing: 8
                     StudioButton { text: "Check for updates"; accent: true; enabled: !studioServices.updateBusy; onClicked: studioServices.checkUpdates() }

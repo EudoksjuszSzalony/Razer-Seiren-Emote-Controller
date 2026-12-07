@@ -6,7 +6,7 @@ import "theme" as Studio
 
 ApplicationWindow {
     id: root
-    title: "Seiren Emote Controller " + studioState.previewVersion + " — Razer Next Studio (preview)"
+    title: "Seiren Emote Controller " + studioState.previewVersion + (studioState.stableBuild ? "" : " — Razer Next Studio (preview)")
     visible: true
     width: 1280
     height: 765
@@ -58,6 +58,7 @@ ApplicationWindow {
             compact: root.compactNavigation
             currentPage: root.currentPage
             version: studioState.previewVersion
+            stableBuild: studioState.stableBuild
             onPageSelected: function(page) { root.currentPage = page }
         }
         Rectangle {
@@ -96,7 +97,7 @@ ApplicationWindow {
                 description: root.currentPage === "streaming"
                            ? "Streaming events and integrations are planned after the new core UI is stable."
                            : root.currentPage === "devices"
-                           ? "Device detection, HID state and per-device controls will be connected in UI-03/04."
+                           ? "Seiren Emote playback is available in Device preview. Additional device management is planned for a future release."
                            : root.currentPage === "settings"
                            ? "The classic application still manages settings, tray and updates during migration."
                            : "The existing USM support flow remains available in the classic application."

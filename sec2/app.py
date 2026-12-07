@@ -21,7 +21,7 @@ from sec_telemetry import SessionTelemetry
 from sec2.services import StudioServices
 from windows_integration import configure_windows_app_identity
 from media_library import import_user_media
-from sec2.build_version import preview_version
+from sec2.build_version import preview_version, is_stable_build
 from sec2.device_preview import PreviewDecodeWorker
 from sec2.playback import PlaybackWorker
 from sec2.models import EmoteFilterModel, EmoteLibraryModel
@@ -233,6 +233,13 @@ class StudioState(QObject):
     def version(self):
         return self._version
 
+    @Property(bool, constant=True)
+    def stableBuild(self):
+        try:
+            return is_stable_build(ROOT)
+        except (OSError, ValueError):
+            return False
+
     @Property(str, constant=True)
     def previewVersion(self):
         return self._preview_version
@@ -425,7 +432,7 @@ def main(argv=None):
     QQuickStyle.setStyle("Basic")
     configure_windows_app_identity()
     app = QApplication(sys.argv[:1])
-    app.setApplicationName("Seiren Emote Controller — Studio Preview")
+    app.setApplicationName("Seiren Emote Controller" if is_stable_build(ROOT) else "Seiren Emote Controller — Studio Preview")
     # Parent bridges to QApplication so QML bindings outlive the QQmlEngine.
     model = EmoteLibraryModel(EMOTES_DIR, parent=app)
     filtered = EmoteFilterModel(model, parent=app)
@@ -470,7 +477,8 @@ def main(argv=None):
     services.attach(engine.rootObjects()[0], args.tray)
     if args.smoke:
         root = engine.rootObjects()[0]
-        if state.previewVersion not in (root.property("title") or ""):
+        title = root.property("title") or ""
+        if state.previewVersion not in title or ("(preview)" in title) == state.stableBuild:
             print("SEC2 QML smoke FAIL: preview version binding", file=sys.stderr)
             return 3
 

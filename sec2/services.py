@@ -42,7 +42,8 @@ def support_command():
 
 def stable_install_available():
     from sec_update_ui import installed
-    return (ROOT / "sec2" / "STABLE_BUILD").is_file() and installed()
+    from sec2.build_version import is_stable_build
+    return is_stable_build(ROOT) and installed()
 
 
 def icon_from_image(image):
@@ -360,7 +361,8 @@ class StudioServices(QObject):
         try:
             payload = support_ipc.encode(snapshot, self.state.telemetry.snapshot(),
                                          self.state.crash_journal.recovered())
-            process = subprocess.Popen(support_command(), stdin=subprocess.PIPE)
+            process = subprocess.Popen(support_command(), stdin=subprocess.PIPE,
+                                       env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"})
             self.support_process = process
         except (OSError, ValueError):
             QMessageBox.warning(None, "Report a bug", "Could not open support window.")
