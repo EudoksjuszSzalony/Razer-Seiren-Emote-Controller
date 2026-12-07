@@ -30,7 +30,7 @@ $StampName = if ($Stable) { 'studio-stable-package-stamp.json' } else { 'studio-
 $Stamp = Join-Path $PSScriptRoot "build/$StampName"
 
 function Get-PackageIdentity {
-    foreach ($file in @('SeirenEmoteController.exe','SECUpdateHelper.exe','_internal\VERSION','_internal\support_public.pem','_internal\update_public.pem','_internal\sec2\PREVIEW_BUILD','_internal\sec2\ui\Main.qml')) {
+    foreach ($file in @('SeirenEmoteController.exe','SECUpdateHelper.exe','_internal\VERSION','_internal\support_public.pem','_internal\update_public.pem','_internal\sec2\PREVIEW_BUILD','_internal\sec2\ui\Main.qml','Licenses\build-inventory.json','Licenses\GPL-3.0.txt','Licenses\LGPL-3.0.txt')) {
         if (!(Test-Path -LiteralPath (Join-Path $DistRoot $file) -PathType Leaf)) { throw "Missing packaged file: $file" }
     }
     if ((Get-Content (Join-Path $DistRoot '_internal\VERSION') -Raw).Trim() -ne $Version) { throw 'Packaged VERSION differs from source' }
@@ -95,6 +95,7 @@ if ($unexpected.Count) { throw "Unexpected Qt modules: $($unexpected.Name -join 
 ExecOrFail 'Build isolated update helper' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onefile --windowed --collect-submodules truststore --name SECUpdateHelper --distpath build/update-helper --workpath build/update-work --add-data 'VERSION;.' --add-data 'update_public.pem;.' sec_update_helper.py }
 Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination "$DistRoot/SECUpdateHelper.exe" -Force
 
+    ExecOrFail 'Collect third-party notices' { & $PythonExe tools/collect_studio_notices.py $DistRoot }
     New-Item -ItemType Directory -Force (Split-Path $Stamp -Parent) | Out-Null
     Get-PackageIdentity | Set-Content -LiteralPath $Stamp -Encoding UTF8
 }

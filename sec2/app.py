@@ -7,6 +7,9 @@ import os
 from pathlib import Path
 import sys
 import logging
+import json
+import time
+from tempfile import TemporaryDirectory
 
 from PySide6.QtCore import QObject, Property, QMetaObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
@@ -424,7 +427,22 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="SEC 2.0 Razer Next Studio preview")
     parser.add_argument("--smoke", action="store_true", help="Load QML and quit; no HID access")
     parser.add_argument("--tray", action="store_true", help="Start hidden in the system tray")
+    parser.add_argument("--benchmark", type=Path, help="Write synthetic QML smoke timing JSON; no HID access")
     args = parser.parse_args(argv)
+    if args.benchmark:
+        args.smoke = True
+    fixture = None
+    library_dir = EMOTES_DIR
+    if args.benchmark:
+        from PIL import Image
+        fixture = TemporaryDirectory(prefix="sec2-benchmark-")
+        library_dir = Path(fixture.name)
+        for i in range(158):
+            image = Image.new("RGB", (8, 8), (0, 0, 0))
+            for x in range(8):
+                image.putpixel((x, (x + i) % 8), ((i * 17) % 256, 255, 80))
+            image.save(library_dir / f"Fixture{i:03}.gif")
+    started = time.perf_counter()
     if args.smoke and os.name != "nt":
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -434,7 +452,7 @@ def main(argv=None):
     app = QApplication(sys.argv[:1])
     app.setApplicationName("Seiren Emote Controller" if is_stable_build(ROOT) else "Seiren Emote Controller — Studio Preview")
     # Parent bridges to QApplication so QML bindings outlive the QQmlEngine.
-    model = EmoteLibraryModel(EMOTES_DIR, parent=app)
+    model = EmoteLibraryModel(library_dir, parent=app)
     filtered = EmoteFilterModel(model, parent=app)
     state = StudioState(model, smoke=args.smoke)
     state.setParent(app)
@@ -458,7 +476,7 @@ def main(argv=None):
     app.aboutToQuit.connect(state.shutdown)
     app.aboutToQuit.connect(model.shutdown)
     engine = QQmlApplicationEngine()
-    engine.addImageProvider("secemotes", EmoteThumbnailProvider(EMOTES_DIR))
+    engine.addImageProvider("secemotes", EmoteThumbnailProvider(library_dir))
     engine.warnings.connect(lambda warnings: [
         print("QML: " + warning.toString(), file=sys.stderr) for warning in warnings
     ])
@@ -475,6 +493,8 @@ def main(argv=None):
         print("SEC2 QML smoke FAIL: root window could not load", file=sys.stderr)
         return 2
     services.attach(engine.rootObjects()[0], args.tray)
+    startup_ms = (time.perf_counter() - started) * 1000
+    resize_samples = []
     if args.smoke:
         root = engine.rootObjects()[0]
         title = root.property("title") or ""
@@ -511,8 +531,10 @@ def main(argv=None):
                 for density in range(3):
                     library.setProperty("density", density)
                     for width in (720, 960, 1000, 1249, 1250, 1408, 1920):
+                        before = time.perf_counter()
                         root.setProperty("width", width)
                         app.processEvents()
+                        resize_samples.append((time.perf_counter() - before) * 1000)
                         view_width = float(grid.property("width"))
                         cols = int(grid.property("columnCount"))
                         cell_width = float(grid.property("cellWidth"))
@@ -606,6 +628,18 @@ def main(argv=None):
                 print(f"SEC2 QML smoke FAIL: responsive grid {error}", file=sys.stderr)
                 app.exit(5)
                 return
+            if args.benchmark:
+                ordered = sorted(resize_samples)
+                report = {"version": state.previewVersion, "scale": os.getenv("QT_SCALE_FACTOR", "default"),
+                          "fixture_count": 158, "qml_startup_ms": startup_ms, "resize_samples_ms": resize_samples,
+                          "resize_p95_ms": ordered[math.ceil(.95 * len(ordered)) - 1],
+                          "resize_max_ms": max(ordered),
+                          "scope": "synthetic UI event processing; not GPU frame or HID timing"}
+                try:
+                    args.benchmark.write_text(json.dumps(report, indent=2), encoding="utf-8")
+                except OSError:
+                    app.exit(6)
+                    return
             app.quit()
 
         QTimer.singleShot(180, verify_layout)
