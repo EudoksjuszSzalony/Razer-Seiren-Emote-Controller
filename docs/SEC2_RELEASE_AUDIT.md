@@ -193,3 +193,19 @@ VC runtime DLLs from the freshly generated onedir tree. It intentionally cannot
 produce an installer or stamp reusable by InstallerOnly. It is not yet a
 production solution: verify minimum system runtime and clean-machine smoke,
 installer prerequisite handling and upgrade behaviour before enabling it.
+
+### Follow-up tests
+
+- RCU-OPSL, commit ee8829b14aea1f360fa2d039b501d62be0c85570,
+  local VERSION=2.0.0: 146 unit tests passed.
+- The system-runtime updater spec compiled successfully on Windows.
+  CArchiveReader inspection confirmed that neither VC runtime library
+  remains in the one-file helper. This verifies packaging, not execution
+  on a clean machine with the prerequisite installed.
+- All 32 registry crates in Cryptography 47.0.0 Cargo.lock were
+  downloaded and matched their published lockfile checksums. The
+  source inventory is in native-source-candidates/rust-crates.
+- Neither of the other two official Qt Mesa 11.2.2 archives matched the
+  distributed DLL SHA-256 either: unsigned
+  d303dd60bbf11418063f4bb72292e481ca1e88d84915fbd049a21666b92c0ee0;
+  signed bca15d37fdd6dcec34a01459f7710a572b9eb7f6f8b5d382a8d66c65d65b16d5.
