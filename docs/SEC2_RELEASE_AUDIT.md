@@ -103,3 +103,40 @@ matches the official release page. Production candidate dependencies are
 constrained to the inspected versions, but clean CI still requires a binary
 inventory comparison. The pinned runtime is not a claim of current security
 patch status; changes to it require re-audit.
+
+### Follow-up verification, 2026-12-07
+
+RCU-OPSL completed the isolated stable 2.0.0 build from the release-preparation
+checkout (develop 52fd885a08e1fd50b7b5527ac86c0ef378155251 with local VERSION=2.0.0).
+Inno Setup compilation: 42.610 s; installer 57,700,233 bytes; SHA-256:
+`70a92e64c4732b526fee9c2027810e799ad5be0b275964003ea4734ec9f4c69a`.
+The packaged inventory lists 138 binaries. This is a lab candidate, not a
+published or signed CI artifact.
+
+All eight CPython external source archives selected by PCbuild/get_externals.bat
+were obtained from exact python/cpython-source-deps commits; inventory JSON
+with URLs, commits and hashes is retained under cpython-external-sources.
+
+| Archive | SHA-256 |
+|---|---|
+| bzip2-1.0.8 | ab14accac86cdd92021d50465deeb221b476d6675bd1383d3c7fb83751c2e0a3 |
+| libffi-3.4.4 | a9b2840c1b99a2b57746c50f1f2ab902420628111690ec420e7293ec1f502d7b |
+| openssl-3.0.21 | c07dd62603b59d1ab8678843753024905ec5bcefc8fb231b153c852bfd7a480c |
+| sqlite-3.50.4.0 | e8d069c4d94cca67809f2d38c299ecc596f93b00061db197c0562cdd042a3418 |
+| tcl-core-8.6.15.0 | 2b75b091c495481b83b6e00c5911a4b4ed56dac9bc19e6cab93e098e284d282e |
+| tk-8.6.15.0 | 048a39ee5e3d4ff95e1fce245297123748b5b21e1784ad93a7a10ac4023dc5c7 |
+| xz-5.2.5 | 115433c946ee069e857fd04cf41b38a4a74ed45d868a3b2e08ccd4a1f04f39d0 |
+| zlib-1.3.1 | 1fe30e919eb560f495de9ee4bd7ba5216ce13f454affb4ccc32e15efa3878f5e |
+
+The actual Mesa fallback DLL contains the string Mesa 11.2.2 and hashes to
+f1bc949f81f758f4c22357cf157e30409caf104d3c6b7293c15bd27c79434b9b.
+Qt documents this version as using LLVM 3.6; byte-for-byte comparison with
+the published Qt binaries and exact source/build provenance remains pending.
+See https://wiki.qt.io/MesaLlvmpipe and
+https://download.qt.io/development_releases/prebuilt/llvmpipe/windows/.
+
+Remaining release blockers: exact Qt wheel build configurations/patches and
+third-party notices; Mesa/LLVM attribution and source; Pillow and cryptography
+embedded native components; WebView2 SDK and VC runtime redistribution
+terms; icon provenance and a reviewed source archive with replacement/build
+instructions. The publication gate remains pending.
