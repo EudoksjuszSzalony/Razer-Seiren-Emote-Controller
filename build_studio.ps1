@@ -20,7 +20,7 @@ if ($Stable -and [int]($Version.Split('.')[0]) -lt 2) { throw 'Stable Studio req
 $DisplayVersion = if ($Stable) { $Version } else { "$Version-$BuildNumber" }
 $DistPath = if ($Stable) { 'dist' } else { 'dist/StudioPreview' }
 $DistRoot = Join-Path $PSScriptRoot "$DistPath/SeirenEmoteController"
-$StudioFlags = @('--add-data','sec2/ui;sec2/ui','--add-data','sec2/PREVIEW_BUILD;sec2','--hidden-import','PySide6.QtQuick','--hidden-import','PySide6.QtQml','--hidden-import','PySide6.QtSvg','--hidden-import','PySide6.QtQuickControls2')
+$StudioFlags = @('--additional-hooks-dir','tools/pyinstaller_hooks','--exclude-module','PySide6.QtWebEngineCore','--exclude-module','PySide6.QtWebEngineWidgets','--exclude-module','PySide6.QtWebEngineQuick','--exclude-module','PySide6.QtPdf','--exclude-module','PySide6.QtPdfWidgets','--add-data','sec2/ui;sec2/ui','--add-data','sec2/PREVIEW_BUILD;sec2','--hidden-import','PySide6.QtQuick','--hidden-import','PySide6.QtQml','--hidden-import','PySide6.QtSvg','--hidden-import','PySide6.QtQuickControls2')
 if ($Stable) {
     New-Item -ItemType Directory -Force build/studio | Out-Null
     Set-Content build/studio/STABLE_BUILD 'stable'
@@ -73,6 +73,21 @@ ExecOrFail 'PyInstaller' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags -
 $application = Join-Path $DistRoot "SeirenEmoteController.exe"
 if (!(Test-Path $application)) { throw "Packaged application missing: $application" }
 Write-Host "Packaged application: $application"
+# Qt's generic hooks also collect optional plugins independently of QML.
+# Remove only known unused plugin/dependency pairs from this newly built tree.
+$qtRoot = Join-Path $DistRoot '_internal/PySide6'
+foreach ($relative in @(
+    'plugins/imageformats/qpdf.dll', 'Qt6Pdf.dll',
+    'plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll', 'Qt6VirtualKeyboard.dll',
+    'plugins/qmltooling', 'Qt6Quick3DUtils.dll'
+)) {
+    $path = Join-Path $qtRoot $relative
+    if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+}
+$unexpected = @(Get-ChildItem -LiteralPath $DistRoot -Recurse -File | Where-Object {
+    $_.Name -match '^(Qt6(WebEngine|Pdf|VirtualKeyboard|Quick3D)|QtWebEngineProcess|QtWebEngine.*\.pyd)'
+})
+if ($unexpected.Count) { throw "Unexpected Qt modules: $($unexpected.Name -join ', ')" }
 ExecOrFail 'Build isolated update helper' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onefile --windowed --collect-submodules truststore --name SECUpdateHelper --distpath build/update-helper --workpath build/update-work --add-data 'VERSION;.' --add-data 'update_public.pem;.' sec_update_helper.py }
 Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination "$DistRoot/SECUpdateHelper.exe" -Force
 

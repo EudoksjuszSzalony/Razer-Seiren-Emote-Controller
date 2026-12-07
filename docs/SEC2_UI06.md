@@ -13,3 +13,13 @@ The production VERSION and 1.x release workflow remain unchanged.
 - Measure real library and 1000+ synthetic items, frame times, GPU/CPU/RAM, HID timing, cold/warm startup and monitor DPI switching on Dominator. Qt scale factor smoke is not physical multi-monitor DPI testing.
 - Audit Qt module license notices and source/relinking obligations before public distribution; review bundled DLLs and installer size. Preview is for development testing, not a public release.
 - Run signed update end-to-end with staging keys in the existing update lab; do not use production signing keys for preview.
+
+## Preview 1.2.1-9 — reduced distribution
+The Studio build uses PySide6 Essentials and a Studio-only QML hook that collects
+QtQuick, Basic controls, layouts and their runtime dependencies. Optional
+WebEngine, PDF, virtual keyboard and 3D modules are not required by the SEC UI.
+USM continues to use the system Edge WebView2 backend (not Qt WebEngine).
+The build rejects unexpected large Qt modules, runs the existing four DPI smoke
+tests and retains the signed-update helper. Legacy production packaging is
+unchanged. When adding new QML imports, review the allowlist and rerun the
+frozen smoke tests.
