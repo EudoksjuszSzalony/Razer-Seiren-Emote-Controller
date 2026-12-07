@@ -72,3 +72,29 @@ sources and redistribution instructions must still be verified before
 publication. See https://www.qt.io/development/open-source-lgpl-obligations
 and https://doc.qt.io/qt-6/licensing.html. No compliance conclusion is
 claimed from the DLL inventory alone.
+
+## Preview 1.2.1-11 — RCU-OPSL
+Build commit 64b4130, Python 3.13.15 x64, Qt/PySide6 6.12.1.
+- 141/141 unit tests passed; frozen smoke passed at 100/125/150/200%.
+- Inno installer compiled; 57,696,224 bytes.
+- SHA-256 E929629BA9AB6410AD8D4A373E573A78675AFEF161E3E4B6D060BDA2B547C5C2.
+- Actual clean install, all 138 installed binary hashes match inventory,
+  installed smoke passed and uninstall returned zero.
+- Notice bundle covers 29 build environment distributions and 138 packaged
+  binaries. Full matching corresponding source and component notice review
+  remain publication gates.
+- Synthetic benchmark (158 generated static GIFs, one run per DPI; timings
+  in ms, startup excludes fixture generation and freezer bootstrap):
+
+| DPI | QML startup | Resize p95 | Resize max | Process total |
+|---|---:|---:|---:|---:|
+| 100% | 353.21 | 79.74 | 83.61 | 3182 |
+| 125% | 330.40 | 79.65 | 83.80 | 3123 |
+| 150% | 334.56 | 91.34 | 94.07 | 2866 |
+| 200% | 356.76 | 90.43 | 93.39 | 2267 |
+
+These are QML event-processing timings, not GPU frame intervals, and
+cannot be treated as FPS or physical HID latency. Real V1/V2 comparison,
+CPU/RAM/GPU measurements and connected microphone timing remain open.
+Run tools/Measure-Studio.ps1 on Dominator for a comparable three-run
+synthetic baseline. No production release was made.
