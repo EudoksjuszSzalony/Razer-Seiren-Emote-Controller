@@ -30,3 +30,18 @@ package stamps protect against mixing stable and preview trees.
 
 Do not merge to main or publish a tag before approval. Preview 1.2.1-10:
 ` .\build_studio.ps1 -PythonExe .\.venv-ui2\Scripts\python.exe `.
+
+## RCU-OPSL verification
+- Preview 1.2.1-10: 140/140 unit tests, frozen smoke at all four DPI
+  factors, installer compile (exit 0), actual silent installation, installed
+  smoke and uninstall (exit 0).
+- Local-only 2.0.0: built through the production entrypoint with 140/140 tests,
+  frozen DPI smoke and installer compile (exit 0); not signed or uploaded.
+- Local classic 1.2.1 baseline built through the same production entrypoint.
+  Actual silent 1.2.1 installation with autostart, in-place upgrade to local
+  2.0.0, installed QML smoke, unchanged SHA-256 of synthetic config and GIF
+  in isolated LOCALAPPDATA, unchanged startup command, then successful
+  uninstall and startup cleanup (exit 0).
+- This is a direct installer upgrade test using a clean test machine and
+  synthetic data, not the signed network updater and not a real user library.
+  It does not close the signed-update, hardware, performance or license gates.
