@@ -39,13 +39,13 @@ def collect(package):
         for entry in dist.files or ():
             parts = entry.parts
             if not any("license" in part.lower() or "licence" in part.lower() or
-                       part.lower().startswith(("copying", "notice", "copyright")) for part in parts):
+                       part.lower().startswith(("copying", "notice", "copyright")) or part.lower() == "sboms" for part in parts):
                 continue
             source = Path(dist.locate_file(entry))
             if not source.is_file() or source.suffix.lower() in (".py", ".pyc", ".dll", ".exe", ".pyd"):
                 continue
             # Never copy arbitrary file types or traverse outside the destination.
-            if source.suffix.lower() not in ("", ".txt", ".md", ".rst", ".html", ".json"):
+            if source.suffix.lower() not in ("", ".txt", ".md", ".rst", ".html", ".json", ".apache", ".bsd", ".mit", ".terms", ".lgpl", ".gpl"):
                 continue
             relative = Path(*[re.sub(r"[^a-zA-Z0-9_.-]", "_", part) for part in parts if part not in (".", "..")])
             destination = folder / relative

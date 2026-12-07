@@ -35,3 +35,19 @@ matches the source distribution and upstream commit
 db43f1e35d4f90a65c5a4d56d9e9af88212ec6e6 (jtushman/proxy_tools).
 Its source header identifies BSD, despite the wheel's MIT classifier.
 The upstream BSD notice is reproduced in proxy_tools-0.1.0-BSD.txt.
+
+WebView2 SDK 1.0.2957.106: all five packaged Microsoft SDK DLLs were
+matched byte-for-byte with the official NuGet package. Its accompanying
+LICENSE.txt and NOTICE.txt are reproduced as WebView2-LICENSE.txt and
+WebView2-NOTICE.txt. The browser runtime itself is not packaged.
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.2957.106
+
+The UI design specification identifies Lucide as an icon reference.
+For conservative attribution the Lucide ISC and Feather MIT notices
+are provided as lucide-LICENSE.txt and feather-LICENSE.txt. This does
+not establish exact provenance of every customized SVG.
+https://github.com/lucide-icons/lucide
+https://github.com/feathericons/feather
+
+The distribution notice collector also preserves upstream CycloneDX
+SBOMs and dual-license texts (including LICENSE.APACHE and LICENSE.BSD).

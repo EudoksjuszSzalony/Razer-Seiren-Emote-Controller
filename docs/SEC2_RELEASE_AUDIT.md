@@ -140,3 +140,56 @@ third-party notices; Mesa/LLVM attribution and source; Pillow and cryptography
 embedded native components; WebView2 SDK and VC runtime redistribution
 terms; icon provenance and a reviewed source archive with replacement/build
 instructions. The publication gate remains pending.
+
+## Native component follow-up
+
+- WebView2 SDK 1.0.2957.106: all five Microsoft SDK DLLs (Core, WinForms
+  and x86/x64/ARM64 loaders) byte-match the exact official NuGet package.
+  Its BSD-style LICENSE and third-party NOTICE are now shipped. The
+  browser runtime itself is not redistributed.
+- Pillow 12.3.0: queried the audited build interpreter, not system Python.
+  Runtime reports FreeType 2.14.3, LittleCMS 2.19, WebP 1.6.0,
+  AVIF 1.4.2, libjpeg-turbo 3.1.4.1, OpenJPEG 2.5.4, zlib-ng 2.3.3,
+  TIFF 4.7.1; RAQM/libimagequant not reported enabled. The upstream
+  wheel includes a bundled license document and CycloneDX SBOM. The
+  latter also describes potential build variants, not proof of inclusion.
+- Cryptography 47.0.0: reports OpenSSL 4.0.0, distinct from CPython's
+  OpenSSL 3.0.21. Its wheel contains two SBOMs and separate Apache/BSD
+  license texts; collector previously skipped those extensions and SBOMs,
+  now corrected and regression-tested.
+- Mesa 11.2.2 and LLVM 3.6.2 upstream archives downloaded as candidates,
+  but the Qt-supplied signed SHA256 Mesa archive does NOT byte-match
+  the distributed DLL (upstream b04de4541863bc7d8879040a78889c4849c1b1da2784c4630f734c146c2998ce).
+  Exact wheel provenance remains outstanding.
+- OpenSSL 4.0.0 candidate source downloaded. All candidate hashes are
+  recorded in native-source-candidates/inventory.json on RCU-OPSL;
+  these are locally calculated digests, not independent upstream verification.
+- Qt and Python source archive notice extraction completed on RCU-OPSL
+  under upstream-notices/inventory.json. These extracts are evidence,
+  not a reviewed replacement for the complete installed notice set.
+- Lucide and Feather upstream licenses retrieved and included conservatively.
+  Original customized icon provenance remains to be checked.
+- VC Runtime: owner reports no confirmed Visual Studio redistribution
+  entitlement. Microsoft explicitly conditions redistribution on applicable
+  Visual Studio terms. The current candidate includes app-local copies
+  AND the separate one-file updater embeds VCRUNTIME140.dll and
+  VCRUNTIME140_1.dll. Do not approve this candidate for redistribution.
+  A possible alternative is a new build that excludes all such copies
+  (including those inside the updater), requires Microsoft-installed
+  runtime separately and validates installation/update on a clean
+  Windows test machine. RCU-OPSL currently has no normal System32
+  vcruntime140.dll or msvcp140.dll, so that smoke test would need the
+  separately installed official prerequisite.
+  https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
+  https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist
+
+Gate remains pending: VC entitlement or verified alternative packaging,
+exact Qt/Mesa source correspondence, native source/notice review and final
+source bundle. No public release has been authorized or performed.
+
+An audit-only build option, `build_studio.ps1 -Stable -SystemVCRuntime
+-SkipInstaller`, filters the PyInstaller updater archive and removes app-local
+VC runtime DLLs from the freshly generated onedir tree. It intentionally cannot
+produce an installer or stamp reusable by InstallerOnly. It is not yet a
+production solution: verify minimum system runtime and clean-machine smoke,
+installer prerequisite handling and upgrade behaviour before enabling it.

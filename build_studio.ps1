@@ -1,5 +1,6 @@
 # Build a self-contained Windows installer with Python 3.12 and Inno Setup 6.
-param([switch]$Stable, [switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath, [string]$PythonExe)
+param([switch]$Stable, [switch]$SystemVCRuntime, [switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath, [string]$PythonExe)
+if ($SystemVCRuntime -and (!$Stable -or !$SkipInstaller -or $InstallerOnly)) { throw 'System runtime is an audit-only stable smoke build; require -Stable -SkipInstaller' }
 if ($SkipInstaller -and $InstallerOnly) { throw 'Choose either SkipInstaller or InstallerOnly' }
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -97,12 +98,17 @@ $unexpected = @(Get-ChildItem -LiteralPath $DistRoot -Recurse -File | Where-Obje
     $_.Name -match '^(Qt6(WebEngine|Pdf|VirtualKeyboard|Quick3D)|QtWebEngineProcess|QtWebEngine.*\.pyd)'
 })
 if ($unexpected.Count) { throw "Unexpected Qt modules: $($unexpected.Name -join ', ')" }
-ExecOrFail 'Build isolated update helper' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onefile --windowed --collect-submodules truststore --name SECUpdateHelper --distpath build/update-helper --workpath build/update-work --add-data 'VERSION;.' --add-data 'update_public.pem;.' sec_update_helper.py }
+if ($SystemVCRuntime) {
+    ExecOrFail 'Build updater with system VC runtime' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --distpath build/update-helper --workpath build/update-work tools/SECUpdateHelper-system-runtime.spec }
+} else {
+    ExecOrFail 'Build isolated update helper' { & $PythonExe -m PyInstaller --noconfirm @CleanFlags --onefile --windowed --collect-submodules truststore --name SECUpdateHelper --distpath build/update-helper --workpath build/update-work --add-data 'VERSION;.' --add-data 'update_public.pem;.' sec_update_helper.py }
+}
 Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination "$DistRoot/SECUpdateHelper.exe" -Force
 
+    if ($SystemVCRuntime) { ExecOrFail 'Remove app-local VC runtime' { & $PythonExe tools/vc_runtime_policy.py $DistRoot } }
     ExecOrFail 'Collect third-party notices' { & $PythonExe tools/collect_studio_notices.py $DistRoot }
     New-Item -ItemType Directory -Force (Split-Path $Stamp -Parent) | Out-Null
-    Get-PackageIdentity | Set-Content -LiteralPath $Stamp -Encoding UTF8
+    if (!$SystemVCRuntime) { Get-PackageIdentity | Set-Content -LiteralPath $Stamp -Encoding UTF8 }
 }
 foreach ($scale in @('1','1.25','1.5','2')) {
     $previousScale = $env:QT_SCALE_FACTOR
