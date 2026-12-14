@@ -41,6 +41,31 @@ Filename: "{app}\{#MyAppExeName}"; Description: "Launch Seiren Emote Controller"
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "SeirenEmoteController"; ValueData: """{app}\{#MyAppExeName}"" --tray"; Tasks: autostart; Flags: uninsdeletevalue
 
 [Code]
+#ifdef SystemVCRuntime
+function RuntimeReady: Boolean;
+var
+  Installed, Major, Minor, Build: Cardinal;
+  Key: String;
+begin
+  Key := 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
+  Result := False;
+  if not RegQueryDWordValue(HKLM64, Key, 'Installed', Installed) then exit;
+  if Installed <> 1 then exit;
+  if not RegQueryDWordValue(HKLM64, Key, 'Major', Major) then exit;
+  if not RegQueryDWordValue(HKLM64, Key, 'Minor', Minor) then exit;
+  if not RegQueryDWordValue(HKLM64, Key, 'Bld', Build) then exit;
+  Result := (Major = 14) and ((Minor > 52) or ((Minor = 52) and (Build >= 37025))) and
+    FileExists(ExpandConstant('{sys}\vcruntime140.dll')) and
+    FileExists(ExpandConstant('{sys}\msvcp140.dll'));
+end;
+
+function InitializeSetup: Boolean;
+begin
+  Result := RuntimeReady;
+  if not Result then
+    MsgBox('Microsoft Visual C++ Redistributable x64 14.52.37025 or later is required. Install it from Microsoft and rerun SEC Setup: https://aka.ms/vc14/vc_redist.x64.exe', mbError, MB_OK);
+end;
+#endif
 // Autostart may be changed from the tray after installation. The uninstaller
 // should still remove the obsolete HKCU Run value, not leave a broken shortcut.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

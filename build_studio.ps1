@@ -1,6 +1,11 @@
 # Build a self-contained Windows installer with Python 3.12 and Inno Setup 6.
-param([switch]$Stable, [switch]$SystemVCRuntime, [switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath, [string]$PythonExe)
-if ($SystemVCRuntime -and (!$Stable -or !$SkipInstaller -or $InstallerOnly)) { throw 'System runtime is an audit-only stable smoke build; require -Stable -SkipInstaller' }
+param([switch]$Stable, [switch]$SystemVCRuntime, [switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath, [string]$PythonExe, [string]$SourceNoticeArchive, [string]$SourceNoticeSha256)
+if ($SystemVCRuntime -and !$Stable) { throw 'System runtime requires -Stable' }
+if ($Stable -and !$SkipInstaller -and !$SystemVCRuntime) { throw 'Stable installer requires -SystemVCRuntime' }
+if ($SystemVCRuntime -and (!$SkipInstaller -or $SourceNoticeArchive)) {
+    if (!$SourceNoticeArchive -or $SourceNoticeSha256 -notmatch '^[0-9a-fA-F]{64}$') { throw 'Supply source notice archive and SHA-256' }
+    if ((Get-FileHash -LiteralPath $SourceNoticeArchive -Algorithm SHA256).Hash -ine $SourceNoticeSha256) { throw 'Source notice archive checksum mismatch' }
+}
 if ($SkipInstaller -and $InstallerOnly) { throw 'Choose either SkipInstaller or InstallerOnly' }
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -44,7 +49,13 @@ function Get-PackageIdentity {
     $all = @(Get-ChildItem -LiteralPath $DistRoot -File -Recurse | Sort-Object FullName | ForEach-Object {
         [ordered]@{path=$_.FullName.Substring($DistRoot.Length+1); hash=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}
     })
-    return ([ordered]@{version=$DisplayVersion;files=$all} | ConvertTo-Json -Depth 5 -Compress)
+    if ($SystemVCRuntime) {
+        $runtime = @(Get-ChildItem -LiteralPath $DistRoot -File -Recurse | Where-Object Name -Match '^(msvcp|vcruntime|vccorlib|concrt|vcomp|msvcr|vcamp)\d.*\.dll$')
+        if ($runtime.Count) { throw 'Application-local VC runtime found' }
+        $notice = Join-Path $DistRoot 'Licenses/source-notice-inventory.json'
+        if ($SourceNoticeArchive -and (!(Test-Path $notice) -or (Get-Content $notice -Raw | ConvertFrom-Json).source_archive_sha256 -ine $SourceNoticeSha256)) { throw 'Source notice inventory mismatch' }
+    }
+    return ([ordered]@{version=$DisplayVersion;system_runtime=[bool]$SystemVCRuntime;source_notice_sha256=$SourceNoticeSha256;files=$all} | ConvertTo-Json -Depth 5 -Compress)
 }
 if ($InstallerOnly) {
     if (!(Test-Path -LiteralPath $Stamp -PathType Leaf)) { throw 'Package stamp missing; build the EXEs once first' }
@@ -108,7 +119,10 @@ Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination "$
     if ($SystemVCRuntime) { ExecOrFail 'Remove app-local VC runtime' { & $PythonExe tools/vc_runtime_policy.py $DistRoot } }
     ExecOrFail 'Collect third-party notices' { & $PythonExe tools/collect_studio_notices.py $DistRoot }
     New-Item -ItemType Directory -Force (Split-Path $Stamp -Parent) | Out-Null
-    if (!$SystemVCRuntime) { Get-PackageIdentity | Set-Content -LiteralPath $Stamp -Encoding UTF8 }
+    if ($SystemVCRuntime -and $SourceNoticeArchive) {
+        ExecOrFail 'Collect source notices' { & $PythonExe tools/collect_source_notices.py $DistRoot $SourceNoticeArchive $SourceNoticeSha256 }
+    }
+    if (!$SystemVCRuntime -or $SourceNoticeArchive) { Get-PackageIdentity | Set-Content -LiteralPath $Stamp -Encoding UTF8 }
 }
 foreach ($scale in @('1','1.25','1.5','2')) {
     $previousScale = $env:QT_SCALE_FACTOR
@@ -134,7 +148,7 @@ if ($inno -and !(Test-Path -LiteralPath $inno -PathType Leaf)) { throw 'Invalid 
 if (-not $inno) { throw 'Inno Setup 6 was not found. Install from https://jrsoftware.org/isinfo.php or run -SkipInstaller.' }
 New-Item -Path release -ItemType Directory -Force | Out-Null
 if ($Stable) {
-    ExecOrFail 'Inno Setup' { & $inno "/DMyAppVersion=$Version" 'installer/SeirenEmoteController.iss' }
+    ExecOrFail 'Inno Setup' { & $inno "/DMyAppVersion=$Version" /DSystemVCRuntime 'installer/SeirenEmoteController.iss' }
     $setup = Get-Item "release/SeirenEmoteController_Setup_$Version.exe"
 } else {
     ExecOrFail 'Inno Setup preview' { & $inno "/DMyAppVersion=$DisplayVersion" 'installer/StudioPreview.iss' }
