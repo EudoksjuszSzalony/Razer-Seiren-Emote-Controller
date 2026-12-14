@@ -44,6 +44,7 @@ Type: files; Name: "{app}\_internal\shiboken6\MSVCP140_2.dll"
 Type: files; Name: "{app}\_internal\shiboken6\VCRUNTIME140.dll"
 Type: files; Name: "{app}\_internal\shiboken6\VCRUNTIME140_1.dll"
 #endif
+
 [Files]
 Source: "..\dist\SeirenEmoteController\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 [Icons]
@@ -78,7 +79,11 @@ function InitializeSetup: Boolean;
 begin
   Result := RuntimeReady;
   if not Result then
-    MsgBox('Microsoft Visual C++ Redistributable x64 14.52.37025 or later is required. Install it from Microsoft and rerun SEC Setup: https://aka.ms/vc14/vc_redist.x64.exe', mbError, MB_OK);
+  begin
+    Log('SEC: Microsoft Visual C++ x64 system runtime missing or too old');
+    if not WizardSilent then
+      MsgBox('Microsoft Visual C++ Redistributable x64 14.52.37025 or later is required. Install it from Microsoft and rerun SEC Setup: https://aka.ms/vc14/vc_redist.x64.exe', mbError, MB_OK);
+  end;
 end;
 #endif
 // Autostart may be changed from the tray after installation. The uninstaller
