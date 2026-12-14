@@ -29,6 +29,21 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableProgramGroupPage=yes
 [Tasks]
 Name: "autostart"; Description: "Start automatically when I sign in"; GroupDescription: "Additional options:"; Flags: unchecked
+#ifdef SystemVCRuntime
+[InstallDelete]
+Type: files; Name: "{app}\_internal\VCRUNTIME140.dll"
+Type: files; Name: "{app}\_internal\VCRUNTIME140_1.dll"
+Type: files; Name: "{app}\_internal\PySide6\MSVCP140.dll"
+Type: files; Name: "{app}\_internal\PySide6\MSVCP140_1.dll"
+Type: files; Name: "{app}\_internal\PySide6\MSVCP140_2.dll"
+Type: files; Name: "{app}\_internal\PySide6\VCRUNTIME140.dll"
+Type: files; Name: "{app}\_internal\PySide6\VCRUNTIME140_1.dll"
+Type: files; Name: "{app}\_internal\shiboken6\MSVCP140.dll"
+Type: files; Name: "{app}\_internal\shiboken6\MSVCP140_1.dll"
+Type: files; Name: "{app}\_internal\shiboken6\MSVCP140_2.dll"
+Type: files; Name: "{app}\_internal\shiboken6\VCRUNTIME140.dll"
+Type: files; Name: "{app}\_internal\shiboken6\VCRUNTIME140_1.dll"
+#endif
 [Files]
 Source: "..\dist\SeirenEmoteController\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 [Icons]
