@@ -18,8 +18,49 @@ permissions:
   contents: read
 
 jobs:
+  source:
+    name: Retrieve reviewed Studio source
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      required: ${{ steps.review.outputs.required }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch digest-pinned source from the staged draft
+        id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(tr -d '\r\n' < VERSION)"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then exit 1; fi
+          if [[ "${VERSION%%.*}" -lt 2 ]]; then
+            echo "required=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 -c "from tools.publish_release import require_redistribution_review; import sys; require_redistribution_review(sys.argv[1])" "$VERSION"
+          gh release view "v$VERSION" --json isDraft,isPrerelease,targetCommitish | python3 -c 'import json,os,sys; r=json.load(sys.stdin); assert r["isDraft"] and not r["isPrerelease"] and r["targetCommitish"]==os.environ["GITHUB_SHA"]'
+          mkdir source
+          gh release download "v$VERSION" --pattern "SeirenEmoteController_Source_$VERSION.zip" --dir source
+          python3 -m tools.verify_source_bundle "source/SeirenEmoteController_Source_$VERSION.zip" "$VERSION"
+          echo "required=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.review.outputs.required == 'true'
+        with:
+          name: SEC-reviewed-source
+          path: source/*.zip
+          if-no-files-found: error
+          retention-days: 7
+
   build:
     name: Build Windows x64
+    needs: source
+    if: always() && (needs.source.result == 'success' || needs.source.result == 'skipped')
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -31,6 +72,7 @@ jobs:
           $version = (Get-Content VERSION -Raw).Trim()
           $python = if ($version -eq '2.0.0') { '3.13.15' } else { '3.12' }
           "version=$python" >> $env:GITHUB_OUTPUT
+          "studio=$([int]($version.Split('.')[0]) -ge 2)" >> $env:GITHUB_OUTPUT
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -48,6 +90,11 @@ jobs:
             choco install innosetup --no-progress -y
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+      - uses: actions/download-artifact@v4
+        if: needs.source.outputs.required == 'true'
+        with:
+          name: SEC-reviewed-source
+          path: source
       - name: Build app and installer
         shell: pwsh
         run: |
@@ -55,14 +102,28 @@ jobs:
           if (!(Test-Path -LiteralPath $PythonExe)) { throw 'setup-python interpreter missing' }
           & $PythonExe -c "import sys; print(sys.executable,sys.version); assert sys.version_info[:2] in ((3,12),(3,13))"
           if ($LASTEXITCODE -ne 0) { throw 'Unexpected CI Python version' }
-          .\build_windows.ps1 -PythonExe $PythonExe
+          $version = (Get-Content VERSION -Raw).Trim()
+          if ([int]($version.Split('.')[0]) -ge 2) {
+            if ('${{ needs.source.outputs.required }}' -ne 'true') {
+              .\build_windows.ps1 -PythonExe $PythonExe -SkipInstaller
+            } else {
+              $archive = "source/SeirenEmoteController_Source_$version.zip"
+              $digest = (& $PythonExe -m tools.verify_source_bundle $archive $version).Trim()
+              if ($LASTEXITCODE -ne 0) { throw 'Source verification failed' }
+              .\build_windows.ps1 -PythonExe $PythonExe -SourceNoticeArchive $archive -SourceNoticeSha256 $digest
+            }
+          } else {
+            .\build_windows.ps1 -PythonExe $PythonExe
+          }
       - name: Check installer output
+        if: steps.python.outputs.studio != 'True' || needs.source.outputs.required == 'true'
         shell: pwsh
         run: |
           $file = Get-ChildItem release\SeirenEmoteController_Setup_*.exe | Select-Object -First 1
           if (!$file -or $file.Length -lt 1000000) { throw 'Missing or unexpectedly small installer output' }
           Write-Host "Installer: $($file.Name) ($($file.Length) bytes)"
       - name: Upload installer artifact
+        if: steps.python.outputs.studio != 'True' || needs.source.outputs.required == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SeirenEmoteController-Setup-Windows-x64
@@ -73,7 +134,7 @@ jobs:
   release:
     name: Prepare draft release
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -103,6 +164,13 @@ jobs:
           ALIAS="release/$ALIAS_NAME"
           NOTES="RELEASE_NOTES_$TAG.md"
 
+          if [[ "${VERSION%%.*}" -ge 2 ]]; then
+            # The approved-source draft must exist before building. Never overwrite assets.
+            cp "$SETUP" "$ALIAS"
+            python3 -m tools.stage_reviewed_installer "$VERSION" "$GITHUB_SHA" "$SETUP" "$ALIAS"
+            exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then exit 0; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists. Never replace published or draft assets automatically."
             exit 0

@@ -134,8 +134,10 @@ def prepare():
         if subprocess.check_output(['git','rev-parse',tag_ref+'^{commit}'],cwd=ROOT,text=True).strip() != target:
             raise ValueError('Existing tag points to another commit')
     d = check_release(r, v, target)
-    runs = api('actions/workflows/windows-installer.yml/runs?head_sha='+target+'&branch=main&event=push&status=success&per_page=100')['workflow_runs']
-    runs = [x for x in runs if x['head_sha']==target and x['head_branch']=='main' and x['event']=='push' and x['conclusion']=='success']
+    events = ('push', 'workflow_dispatch') if version(v)[0] >= 2 else ('push',)
+    runs = [x for event in events for x in api('actions/workflows/windows-installer.yml/runs?head_sha='+target+'&branch=main&event='+event+'&status=success&per_page=100')['workflow_runs']]
+    runs = [x for x in runs if x['head_sha']==target and x['head_branch']=='main' and x['event'] in events and x['conclusion']=='success']
+    runs.sort(key=lambda x: x['id'], reverse=True)
     if not runs:
         raise ValueError('No successful main installer build for draft commit')
     with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
