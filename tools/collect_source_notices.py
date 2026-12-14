@@ -22,7 +22,11 @@ def install_notices(package, archive, expected):
         manifest = json.loads(z.read("SHA256SUMS.json"))
         for name, digest in manifest.items():
             path = PurePosixPath(name)
-            if not path.parts or path.parts[0] not in PREFIXES or path.suffix == ".json":
+            if not path.parts or path.parts[0] not in PREFIXES:
+                continue
+            # Keep machine-readable attribution and license-rule documents.
+            # Only the collector metadata at the group root is not a notice.
+            if len(path.parts) == 2 and path.name == "inventory.json":
                 continue
             if len(path.parts) < 2 or any(p in ("..", ".") or ":" in p or "\\" in p for p in path.parts):
                 raise ValueError("Unsafe notice path")

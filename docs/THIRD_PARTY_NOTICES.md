@@ -51,3 +51,31 @@ https://github.com/feathericons/feather
 
 The distribution notice collector also preserves upstream CycloneDX
 SBOMs and dual-license texts (including LICENSE.APACHE and LICENSE.BSD).
+
+## Obtaining source and changing Qt libraries
+
+For a published SEC 2.0.0 release, download the matching
+`SeirenEmoteController_Source_2.0.0.zip` from the same GitHub Release
+as the installer, without additional charge. It contains SEC-source.zip,
+the Qt and PySide/Shiboken source archives, dependency source archives,
+build instructions and the checksum manifest. Source archive details are
+recorded in Licenses/source-notice-inventory.json in the installation.
+Qt third-party attribution JSON files are retained alongside the license
+texts; the origin manifest identifies their original paths.
+
+To experiment with a compatible modified Qt library, close SEC and copy
+the whole installed application directory to a writable test directory.
+Build the matching Qt 6.12.1 module from the supplied source using the
+upstream CMake/configure instructions for Windows x64; build PySide6 and
+Shiboken6 against that Qt if changing the bindings or their ABI.
+Replace the compatible DLL(s) in the copied _internal/PySide6 tree,
+keeping the original names and matching plugin and dependency versions.
+Launch SeirenEmoteController.exe from that copied directory. Back up
+the original binaries; the updater may replace modified files during
+a subsequent installation. SEC does not require the unchanged release
+hash of these DLLs at application startup. The distribution build checks
+are separate from the user's ability to modify their own copy.
+The complete application and update-helper build scripts are included in
+SEC-source.zip; users may rebuild them with modified compatible sources.
+See the upstream Qt for Python build guide at
+https://doc.qt.io/qtforpython-6/building_from_source/index.html.

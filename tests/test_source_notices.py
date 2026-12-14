@@ -39,6 +39,22 @@ class SourceNoticeTests(unittest.TestCase):
             self.assertLess(len(dest), 120)
             self.assertTrue((self.package / "Licenses" / dest).is_file())
 
+    def test_machine_readable_attribution_preserved(self):
+        digest = self.bundle({
+            "upstream-notices/qt/src/qt_attribution.json": b'{"Name":"component"}',
+            "native-notices/lib/licenseRule.json": b'{"license":"MIT"}',
+            "upstream-notices/inventory.json": b'[]',
+        })
+        counts = install_notices(self.package, self.archive, digest)
+        self.assertEqual(counts, {"native-notices": 2, "upstream-notices": 2})
+        inventory = json.loads((self.package / "Licenses/source-notice-inventory.json").read_text())
+        for origin in ("upstream-notices/qt/src/qt_attribution.json",
+                       "native-notices/lib/licenseRule.json"):
+            dest = next(k for k, v in inventory["origins"].items() if v == origin)
+            self.assertEqual((self.package / "Licenses" / dest).read_bytes(),
+                             zipfile.ZipFile(self.archive).read(origin))
+        self.assertNotIn("upstream-notices/inventory.json", inventory["origins"].values())
+
     def test_wrong_archive_hash(self):
         self.bundle()
         with self.assertRaisesRegex(ValueError, "checksum"):
