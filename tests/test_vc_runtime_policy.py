@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from tools.vc_runtime_policy import is_vc_runtime, strip_toc, strip_tree
+from tools.vc_runtime_policy import is_vc_runtime, excluded_name, strip_toc, strip_tree
 
 
 class TestVCRuntimePolicy(unittest.TestCase):
@@ -11,6 +11,14 @@ class TestVCRuntimePolicy(unittest.TestCase):
             self.assertTrue(is_vc_runtime(name))
         for name in ("Qt6Core.dll", "python313.dll", "vcruntime140.txt"):
             self.assertFalse(is_vc_runtime(name))
+
+    def test_excluded_system_contracts(self):
+        for name in ("ucrtbase.dll", "api-ms-win-core-console-l1-1-0.dll",
+                     "api-ms-win-crt-runtime-l1-1-0.dll", "libcrypto-3-x64.dll",
+                     "libssl-3-x64.dll"):
+            self.assertTrue(excluded_name(name))
+        for name in ("libssl-3.dll", "libcrypto-3.dll", "Qt6Network.dll"):
+            self.assertFalse(excluded_name(name))
 
     def test_toc_and_tree(self):
         keep = ("python313.dll", "source", "BINARY")

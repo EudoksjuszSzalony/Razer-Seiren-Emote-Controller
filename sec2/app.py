@@ -528,6 +528,8 @@ def main(argv=None):
                 assert services.clear_action.isChecked() == state.clearOnExit
                 state.setSetting("clear_on_exit", old)
                 seen_columns = set()
+                seen_widths = set()
+                seen_targets = set()
                 for density in range(3):
                     library.setProperty("density", density)
                     for width in (720, 960, 1000, 1249, 1250, 1408, 1920):
@@ -544,7 +546,18 @@ def main(argv=None):
                         assert abs(cols * cell_width - view_width) < 0.1
                         assert cell_width >= target or cols == 1
                         seen_columns.add(cols)
-                assert len(seen_columns) >= 3, seen_columns
+                        seen_widths.add(int(root.property("width")))
+                        seen_targets.add(target)
+                assert len(seen_targets) == 3, seen_targets
+                # The native window manager can clamp every requested width
+                # to the minimum on small logical screens (e.g. CI at 150%).
+                # Validate each actual width above and require real responsive
+                # variation only when native resizing can exercise it. The
+                # separate offscreen matrix exercises all requested widths.
+                constrained = max(seen_widths) - min(seen_widths) < 240
+                if os.getenv("QT_QPA_PLATFORM") == "offscreen":
+                    assert not constrained, seen_widths
+                assert len(seen_columns) >= (2 if constrained else 3), (seen_columns, seen_widths)
 
                 # Manual collapse must reclaim the right panel's width;
                 # the lower bar must provide a working Preview affordance.

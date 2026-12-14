@@ -120,6 +120,7 @@ Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination "$
 
     if ($SystemVCRuntime) { ExecOrFail 'Remove app-local VC runtime' { & $PythonExe tools/vc_runtime_policy.py $DistRoot } }
     ExecOrFail 'Collect third-party notices' { & $PythonExe tools/collect_studio_notices.py $DistRoot }
+    if ($Stable -and $Version -eq '2.0.0') { ExecOrFail 'Verify audited native payload' { & $PythonExe tools/verify_audited_payload.py (Join-Path $DistRoot 'Licenses/build-inventory.json') } }
     New-Item -ItemType Directory -Force (Split-Path $Stamp -Parent) | Out-Null
     if ($SystemVCRuntime -and $SourceNoticeArchive) {
         ExecOrFail 'Collect source notices' { & $PythonExe tools/collect_source_notices.py $DistRoot $SourceNoticeArchive $SourceNoticeSha256 }
@@ -128,22 +129,27 @@ Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination "$
 }
 $smokeLogs = Join-Path $PSScriptRoot 'build/studio-smoke-logs'
 New-Item -ItemType Directory -Force $smokeLogs | Out-Null
+foreach ($platform in @('windows','offscreen')) {
 foreach ($scale in @('1','1.25','1.5','2')) {
     $previousScale = $env:QT_SCALE_FACTOR
     $previousLog = $env:SEC2_SMOKE_LOG
+    $previousPlatform = $env:QT_QPA_PLATFORM
     try {
         $env:QT_SCALE_FACTOR = $scale
-        $env:SEC2_SMOKE_LOG = Join-Path $smokeLogs "dpi-$scale.log"
+        $env:QT_QPA_PLATFORM = $platform
+        $env:SEC2_SMOKE_LOG = Join-Path $smokeLogs "$platform-dpi-$scale.log"
         if (Test-Path -LiteralPath $env:SEC2_SMOKE_LOG) { Remove-Item -LiteralPath $env:SEC2_SMOKE_LOG -Force }
         $proc = Start-Process -FilePath (Join-Path $DistRoot 'SeirenEmoteController.exe') -ArgumentList '--smoke' -PassThru
         if (!$proc.WaitForExit(120000)) { $proc.Kill(); throw "Packaged smoke timeout at DPI $scale" }
         if (Test-Path -LiteralPath $env:SEC2_SMOKE_LOG) { Get-Content -LiteralPath $env:SEC2_SMOKE_LOG | Write-Host }
         if ($proc.ExitCode -ne 0) { throw "Packaged smoke failed at DPI $scale ($($proc.ExitCode))" }
-        Write-Host "PASS: frozen smoke DPI $scale"
+        Write-Host "PASS: frozen smoke $platform DPI $scale"
     } finally {
         $env:QT_SCALE_FACTOR = $previousScale
         $env:SEC2_SMOKE_LOG = $previousLog
+        $env:QT_QPA_PLATFORM = $previousPlatform
     }
+}
 }
 if ($SkipInstaller) { exit 0 }
 $inno = $InnoSetupPath
