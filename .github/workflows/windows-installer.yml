@@ -115,6 +115,16 @@ jobs:
           } else {
             .\build_windows.ps1 -PythonExe $PythonExe
           }
+      - name: Upload Studio build diagnostics
+        if: always() && steps.python.outputs.studio == 'True'
+        uses: actions/upload-artifact@v4
+        with:
+          name: SEC-Studio-build-diagnostics
+          path: |
+            build/studio-smoke-logs/*.log
+            dist/SeirenEmoteController/Licenses/build-inventory.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Check installer output
         if: steps.python.outputs.studio != 'True' || needs.source.outputs.required == 'true'
         shell: pwsh

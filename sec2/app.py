@@ -625,6 +625,13 @@ def main(argv=None):
             except (AssertionError, TypeError, ValueError, RuntimeError) as error:
                 import traceback
                 traceback.print_exc()
+                screen = root.screen()
+                print(f"SMOKE context: scale={os.getenv('QT_SCALE_FACTOR')} "
+                      f"window={root.property('width')}x{root.property('height')} "
+                      f"compact={root.property('compactDevice')} "
+                      f"screen={screen.availableGeometry() if screen else None} "
+                      f"grid={grid.property('width')} columns={grid.property('columnCount')}",
+                      file=sys.stderr)
                 print(f"SEC2 QML smoke FAIL: responsive grid {error}", file=sys.stderr)
                 app.exit(5)
                 return

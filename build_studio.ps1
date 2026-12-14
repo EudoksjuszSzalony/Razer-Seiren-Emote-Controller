@@ -126,15 +126,24 @@ Copy-Item -LiteralPath 'build\update-helper\SECUpdateHelper.exe' -Destination "$
     }
     if (!$SystemVCRuntime -or $SourceNoticeArchive) { Get-PackageIdentity | Set-Content -LiteralPath $Stamp -Encoding UTF8 }
 }
+$smokeLogs = Join-Path $PSScriptRoot 'build/studio-smoke-logs'
+New-Item -ItemType Directory -Force $smokeLogs | Out-Null
 foreach ($scale in @('1','1.25','1.5','2')) {
     $previousScale = $env:QT_SCALE_FACTOR
+    $previousLog = $env:SEC2_SMOKE_LOG
     try {
         $env:QT_SCALE_FACTOR = $scale
+        $env:SEC2_SMOKE_LOG = Join-Path $smokeLogs "dpi-$scale.log"
+        if (Test-Path -LiteralPath $env:SEC2_SMOKE_LOG) { Remove-Item -LiteralPath $env:SEC2_SMOKE_LOG -Force }
         $proc = Start-Process -FilePath (Join-Path $DistRoot 'SeirenEmoteController.exe') -ArgumentList '--smoke' -PassThru
         if (!$proc.WaitForExit(120000)) { $proc.Kill(); throw "Packaged smoke timeout at DPI $scale" }
+        if (Test-Path -LiteralPath $env:SEC2_SMOKE_LOG) { Get-Content -LiteralPath $env:SEC2_SMOKE_LOG | Write-Host }
         if ($proc.ExitCode -ne 0) { throw "Packaged smoke failed at DPI $scale ($($proc.ExitCode))" }
         Write-Host "PASS: frozen smoke DPI $scale"
-    } finally { $env:QT_SCALE_FACTOR = $previousScale }
+    } finally {
+        $env:QT_SCALE_FACTOR = $previousScale
+        $env:SEC2_SMOKE_LOG = $previousLog
+    }
 }
 if ($SkipInstaller) { exit 0 }
 $inno = $InnoSetupPath
