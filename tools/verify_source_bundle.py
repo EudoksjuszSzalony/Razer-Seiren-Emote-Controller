@@ -32,7 +32,7 @@ def verify(archive, version, root=ROOT):
             with source.open(name) as stream:
                 if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
                     raise ValueError("Source member digest mismatch: " + name)
-        committed = subprocess.check_output(["git", "archive", "--format=zip", "HEAD"], cwd=root)
+        committed = subprocess.check_output(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", "archive", "--format=zip", "HEAD"], cwd=root)
         with zipfile.ZipFile(io.BytesIO(source.read("SEC-source.zip"))) as supplied, zipfile.ZipFile(io.BytesIO(committed)) as checkout:
             # Approval metadata must be finalized after the archive hash is known.
             # No executable code, build scripts or VERSION may differ.
