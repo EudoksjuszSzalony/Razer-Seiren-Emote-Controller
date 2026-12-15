@@ -1,5 +1,5 @@
 # Build a self-contained Windows installer with Python 3.12 and Inno Setup 6.
-param([switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath, [string]$PythonExe)
+param([switch]$SkipInstaller, [switch]$InstallerOnly, [switch]$Clean, [string]$InnoSetupPath, [string]$PythonExe, [string]$SourceNoticeArchive, [string]$SourceNoticeSha256)
 if ($SkipInstaller -and $InstallerOnly) { throw 'Choose either SkipInstaller or InstallerOnly' }
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -11,6 +11,12 @@ function ExecOrFail([string]$label, [scriptblock]$command) {
 
 $Version = (Get-Content VERSION -Raw).Trim()
 if ($Version -notmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$') { throw 'Invalid VERSION' }
+# The release workflow keeps its existing entrypoint and artifact names.
+# VERSION changes to 2.x only in an explicitly approved release commit.
+if ([int]($Version.Split('.')[0]) -ge 2) {
+    & (Join-Path $PSScriptRoot 'build_studio.ps1') -Stable -SystemVCRuntime -SourceNoticeArchive $SourceNoticeArchive -SourceNoticeSha256 $SourceNoticeSha256 -SkipInstaller:$SkipInstaller -InstallerOnly:$InstallerOnly -Clean:$Clean -InnoSetupPath $InnoSetupPath -PythonExe $PythonExe
+    exit $LASTEXITCODE
+}
 if (!(Test-Path 'support_public.pem' -PathType Leaf)) { throw 'Missing support_public.pem. Provision the verified USM public key.' }
 if (!(Test-Path 'update_public.pem' -PathType Leaf)) { throw 'Missing update_public.pem. Provision the verified update signing public key.' }
 

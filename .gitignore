@@ -24,3 +24,6 @@ build_assets/
 *.7z
 *.zip
 Razer*/
+
+# SEC 2.0 isolated Qt preview environment
+.venv-ui2/

@@ -62,9 +62,9 @@ To use the original Razer 8×8 emotes, install **Razer Streamer Companion** and 
 ### 2. Install and launch
 Download the **Windows installer** at the top of this page and run it. **Python and OpenRGB are not required.** Start Seiren Emote Controller from the Start Menu or system tray.
 
-**No need to press Connect** in normal use: selecting or restoring an emote connects automatically. The manual connection control lives under **Developer Tools**.
+**No need to press Connect** in normal use: selecting or restoring an emote connects automatically. Studio 2.0 uses a live device preview; the classic 1.x interface exposes manual controls under Developer Tools.
 
-**Application window · emote library**
+**Classic 1.x application window · emote library**
 
 Browse and search your emotes; adjust brightness or playback speed, filter animated images, and manage PNG/GIF files without leaving the program. The small **Connected / Disconnected** indicator beside **Display Orientation** shows whether the app currently has an open connection to the microphone, without additional USB polling.
 
@@ -80,7 +80,7 @@ Browse and search your emotes; adjust brightness or playback speed, filter anima
 New or removed media files are detected automatically about every **5 seconds**, using lightweight file metadata checks.
 
 ### 4. Optional: Set display orientation
-If the pattern on the physical microphone does not match the preview, select **Display Orientation**, choose the correct rotation/mirror setting and click **Apply**. You generally only need to calibrate once.
+If the pattern on the physical microphone does not match the preview, choose the rotation/mirror setting in Studio's device preview. In the classic 1.x interface, use **Display Orientation** and click **Apply**. You generally only need to calibrate once.
 
 [![Display Orientation settings and LED direction preview](docs/screenshots/orientation.png)](docs/screenshots/orientation.png)
 
@@ -104,7 +104,7 @@ A **checkmark means enabled**:
 
 The optional animated Tray refreshes at **up to 5 FPS**, without issuing extra USB commands. These settings persist across restarts. 
 
-### Developer Tools (optional)
+### Developer Tools (classic 1.x only)
 Click **Developer Tools** in the main window to reveal **Backend**, **Connect**, and **Stop** for manual troubleshooting. The controls are hidden by default so everyday playback remains simple; no manual connection is required.
 
 All local media and user settings are stored under `%LOCALAPPDATA%\SeirenEmoteController`. Media files are not uploaded. Private bug reports are sent only when you choose to submit them in **Help & Support**, with a preview of the included diagnostics.
@@ -141,16 +141,24 @@ The goal was to create a **simple, standalone controller** for the
 
 **End users: do not run these commands.** Install the ready-to-use Windows application from the [Download](#download) section instead.
 
-The steps below are only for developers running or modifying the source code. Requires **Python 3.11+**.
+The steps below are only for developers running or modifying the classic source code. Studio 2.0 uses Python 3.12 or 3.13 x64 and Qt Quick.
 
 ```powershell
 py -m pip install -r requirements.txt
 py seiren_emote_gui.py
 ```
 
+For Studio development on Windows:
+
+```powershell
+py -3.12 -m venv .venv-ui2
+.\.venv-ui2\Scripts\python.exe -m pip install -r requirements-ui2.txt -r requirements-openrgb.txt
+.\.venv-ui2\Scripts\python.exe sec2_preview.py
+```
+
 ---
 
 ## License
 
-Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE).
+Licensed under the **GNU General Public License v3.0 (GPL-3.0)**. See [LICENSE](LICENSE). Studio bundles third-party notices in its installation directory; see [third-party notices](docs/THIRD_PARTY_NOTICES.md) and the [2.0.0 release notes](RELEASE_NOTES_v2.0.0.md).
 

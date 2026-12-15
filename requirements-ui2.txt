@@ -1,0 +1,4 @@
+# Optional development UI only. Keep requirements.txt and the 1.2.1 installer unchanged.
+-r requirements.txt
+# Essentials provides Qt Quick, Controls, Widgets and SVG.
+PySide6-Essentials>=6.8,<7

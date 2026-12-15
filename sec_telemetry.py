@@ -35,10 +35,10 @@ class SessionTelemetry:
                     self._errors_dropped=min(schema.MAX_NUMBER,self._errors_dropped+1)
                 self._errors.append(event)
 
-    def count(self,key):
-        if key not in self._counts:return
+    def count(self,key,amount=1):
+        if key not in self._counts or type(amount) is not int or amount < 0:return
         with self._lock:
-            self._counts[key]=min(schema.MAX_NUMBER,self._counts[key]+1)
+            self._counts[key]=min(schema.MAX_NUMBER,self._counts[key]+amount)
 
     def snapshot(self):
         with self._lock:
